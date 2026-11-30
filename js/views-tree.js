@@ -8,12 +8,16 @@
   function card(p, relation, size) {
     const b = Kin.nextBirthday(p.birthday);
     const sub = b && b.days === 0 ? 'Birthday today' : relation;
+    const gender = p.gender ? Kin.genderLabel(p.gender) : '';
+    const blood = p.bloodGroup ? `<span class="chip chip-warm chip-sm">${UI().esc(p.bloodGroup)}</span>` : '';
+    const genderChip = gender ? `<span class="chip chip-sm">${UI().esc(gender)}</span>` : '';
+    const extras = [genderChip, blood].filter(Boolean).join('');
     return `
       <div class="tree-card" data-focus="${UI().esc(p.id)}" role="button" tabindex="0">
         ${UI().avatar(p, size || 40)}
         <span class="tree-card-text">
           <span class="tree-card-name">${UI().esc(Kin.displayName(p))}</span>
-          <span class="tree-card-sub">${UI().esc(sub)}</span>
+          ${extras ? `<span class="tree-card-sub">${extras} ${UI().esc(sub)}</span>` : `<span class="tree-card-sub">${UI().esc(sub)}</span>`}
         </span>
         <a class="tree-card-open" href="#/person/${encodeURIComponent(p.id)}" aria-label="Open ${UI().esc(Kin.displayName(p))}">${UI().icon('chevron', 16)}</a>
       </div>`;

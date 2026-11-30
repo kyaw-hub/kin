@@ -1328,6 +1328,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .seg-btn.active .seg-count { background: var(--accent-soft); color: var(--accent); }
 
 .chip-hobby { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.chip-sm { font-size: 10.5px; padding: 2px 7px; border-radius: 8px; font-weight: 620; }
 .link-inline { color: var(--accent); font-weight: 600; text-decoration: none; }
 .link-inline:active { opacity: 0.7; }
 
