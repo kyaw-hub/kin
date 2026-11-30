@@ -1,8 +1,8 @@
-# Kin — Family Contacts & Moments
+# Kin — Family Contacts, History & Moments
 
 A private, installable web app for keeping up with the people who matter:
-phone numbers, addresses, birthdays, family links — and the visits, trips and
-big days you share with them.
+phone numbers, addresses, jobs and school, extended family, friendships,
+birthdays, the visits and trips you share — and a history of calls and messages.
 
 Everything is stored **on the device**. No account, no server, no tracking.
 
@@ -11,20 +11,34 @@ Everything is stored **on the device**. No account, no server, no tracking.
 ## What it does
 
 **Home** — a daily view: who has a birthday coming up, which plans are ahead,
-who you haven't seen in a while, and your recent moments. Four quick actions:
-person, visit, trip, event.
+who you haven't been in touch with in a while, recent moments, and four quick actions:
+person, visit, plan a trip, event. If a trip is coming up, Home shows how many
+people you know in that city and links straight to the planner.
 
 **People**
 - Name, nickname, several phone numbers, email, full address, tags, notes, photo
-- Search across names, phones, places, tags and notes
-- Quick actions on each person: call, message, log a visit, open in maps, WhatsApp
-- “Seen 9 days ago” — derived from visits, trips and events
+- **Work history** — previous and current jobs with employer and months
+- **School** — school name, class year/grade and section for children
+- **Good at** — positive abilities and strengths worth remembering
+- **Health** — conditions, allergies and notes, **hidden by default** and only
+  on this device
+- Search across names, phones, places, jobs, school and abilities
+- Person page split into three tabs: **About**, **Family**, **History**
+- Quick actions: Call, Message, Call history, Log a visit, Map, WhatsApp
 
-**Family**
-- Link people as parent, partner, sibling or child
-- Focus-centred family tree: grandparents → parents → siblings → partner →
-  children → grandchildren; tap any card to re-centre
+**Family tree**
+- Link people as parent, partner, sibling, child or **friend**
+- **Immediate** view: parents, siblings, partner, children
+- **Extended** view adds grandparents, aunts & uncles, cousins, nieces &
+  nephews and grandchildren — derived automatically from the links
 - Siblings inferred from shared parents; loops are blocked
+- Friendships are symmetric and shown on the person page and the tree
+
+**Contact history**
+- Log calls, messages and social-app catch-ups (WhatsApp, Facebook, Instagram,
+  Messenger, Telegram, SMS, phone…)
+- Direction (who called / messaged whom), date and notes
+- Everything appears in the person's History tab and the Moments timeline
 
 **Dates**
 - Birthdays with optional year (age calculated)
@@ -32,20 +46,28 @@ person, visit, trip, event.
 - Export all birthdays as `.ics` so the phone's own calendar reminds you
 
 **Moments**
-- Three kinds: **home visits**, **trips**, and **big events**
+- Three day-to-day kinds: **home visits**, **trips**, **big events**
 - Date (and end date for trips), place, notes, and who was there
-- Timeline grouped by month, filterable by type
-- Each person's page shows the moments they were part of
+- Timeline grouped by month, filterable by type, with contact logs alongside
+
+**Trip planner**
+- Enter a city and dates — Kin lists **everyone you know who lives there**
+- Add locals or anyone else to the trip
+- Auto-plan **everyone together** or **a day each**, or add meetups manually
+- Each meetup has a day, people, place and note
+- On an existing trip, Kin suggests people who live in that city and adds them
+  with one tap (and creates a meetup for them)
 
 **Catch up**
-- Kin treats any visit, trip or event with someone as “seeing” them
-- Anyone past your window (30–180 days) appears on Home and in Catch up
+- Any visit, trip, event, call, message or social catch-up counts as being in
+  touch
+- People past your window (30–180 days) appear on Home and in Catch up
 - Newly added people are never nagged about on day one
 
 **Data**
 - Automatic saving to IndexedDB (falls back to localStorage)
 - JSON backup export / restore (replace or merge, migrates older backups)
-- “Explore a sample family” to try it before entering your own data
+- “Explore a sample family” to try everything before entering your own data
 
 ---
 
@@ -74,6 +96,9 @@ from `file://` mostly works but skips the service worker.
 Each phone keeps its own copy. To move data, use Settings → Export backup and
 import it on the other device.
 
+> Privacy: health notes and contact history are in the backup file too, because
+> a backup is meant to be complete. Keep the file somewhere you trust.
+
 > iPhone note: Safari can evict a website's storage after long periods without
 > opening it. Installing to the home screen and exporting a backup now and then
 > keeps you safe.
@@ -93,12 +118,13 @@ kin/
 ├── manifest.webmanifest    PWA manifest
 ├── sw.js                   offline cache (bump CACHE on release)
 ├── js/
-│   ├── store.js            state, IndexedDB, relationships, events, birthdays, ICS
+│   ├── store.js            state, IndexedDB, relationships, events, meetups, ICS
 │   ├── ui.js               icons, sheets, pickers, toasts, avatars, formatting
 │   ├── views-home.js       dashboard + catch-up list
-│   ├── views-moments.js    visits / trips / events: list, detail, editor
-│   ├── views-people.js     list, person detail, person editor
-│   ├── views-tree.js       focus-centred family tree
+│   ├── views-moments.js    visits / trips / events / calls: list, detail, editors
+│   ├── views-plan.js       trip planner (city → people → meetups)
+│   ├── views-people.js     list, person detail with tabs, editor, job editor
+│   ├── views-tree.js       immediate & extended family tree
 │   ├── views-dates.js      birthdays and calendar export
 │   ├── views-settings.js   settings, backup, install
 │   └── app.js              router, header, tab bar, theme
@@ -110,31 +136,46 @@ kin/
 
 ```js
 {
-  schema: 2,
+  schema: 3,
   contacts: [{
     id, first, last, nickname,
     phones: [{ label, number }], emails: [],
     address: { street, city, region, postal, country },
     birthday: { y, m, d } | null,
-    notes, photo, tags: [], lastContacted: 'YYYY-MM-DD' | ''
+    notes, photo, tags: [],
+    career: [{ id, title, employer, from: 'YYYY-MM', to: '', current }],
+    school: { name, grade, class, note },
+    abilities: [string],
+    health: { conditions: [], allergies: [], notes },
+    lastContacted: 'YYYY-MM-DD' | ''
   }],
-  relationships: [{ id, type: 'parent' | 'partner' | 'sibling', a, b }],
+  relationships: [{ id, type: 'parent' | 'partner' | 'sibling' | 'friend', a, b }],
   events: [{
-    id, type: 'visit' | 'trip' | 'event',
+    id, type: 'visit' | 'trip' | 'event' | 'call' | 'message' | 'social',
     title, date: 'YYYY-MM-DD', endDate: 'YYYY-MM-DD' | '',
-    place, notes, people: [contactId]
+    place, notes, people: [contactId],
+    direction: 'in' | 'out' | '',
+    via: 'WhatsApp' | 'SMS' | 'Instagram' | ...,
+    meetups: [{ id, date, people: [contactId], place, note }]
   }],
   settings: { theme, sort, meId, reminderDays, catchUpDays, showCatchUp }
 }
 ```
 
-`type: 'parent'` means **a is the parent of b**. Partners and siblings are
-symmetric. Older (schema 1) backups import cleanly — `events` is added empty.
+`type: 'parent'` means **a is the parent of b**. Partner, sibling and friend are
+symmetric. Older backups migrate cleanly: schema 1 gains `events`, schema 2
+events gain `direction`, `via` and `meetups`, and contacts gain their career,
+school, abilities and health fields.
 
 ---
 
 ## Version history
 
+- **3.0** — Jobs and work history, school and class/grade, positive abilities,
+  private health notes, call/message/social history with direction and app,
+  trip planner driven by where contacts live, meetups planned together or on
+  separate days, extended family tree (grandparents, aunts/uncles, cousins,
+  nieces/nephews, grandchildren), friendship links, person tabs, design pass.
 - **2.0** — Home dashboard, moments (visits / trips / events), person timelines,
   “last seen” and catch-up nudges, WhatsApp / quick actions, new design system,
   5-tab navigation, migrated storage (schema 1 → 2).
@@ -147,3 +188,4 @@ symmetric. Older (schema 1) backups import cleanly — `events` is added empty.
 - Gifts and “what they like” notes with occasion prompts
 - Encrypted sync between your own devices
 - Import from the phone's contact list (`.vcf`)
+- A trip journal: attach a photo or a note to each meetup

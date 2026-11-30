@@ -5,7 +5,7 @@
   const IDB_NAME = 'kin-db';
   const IDB_STORE = 'kv';
   const LS_KEY = 'kin-state-v1';
-  const SCHEMA = 2;
+  const SCHEMA = 3;
 
   let state = null;
   let storage = 'idb';            // idb | local | memory
@@ -175,6 +175,20 @@
       c.notes = c.notes || '';
       c.photo = c.photo || '';
       c.lastContacted = parseYMD(c.lastContacted) ? c.lastContacted : '';
+      c.career = Array.isArray(c.career) ? c.career.filter((j) => j && (j.title || j.employer)).map((j) => ({
+        id: j.id || uid('j'),
+        title: String(j.title || ''),
+        employer: String(j.employer || ''),
+        from: String(j.from || ''),
+        to: String(j.to || ''),
+        current: !!j.current
+      })) : [];
+      c.school = Object.assign({ name: '', grade: '', class: '', note: '' }, c.school && typeof c.school === 'object' ? c.school : {});
+      c.abilities = Array.isArray(c.abilities) ? c.abilities.filter(Boolean) : (typeof c.abilities === 'string' ? splitTags(c.abilities) : []);
+      c.health = Object.assign({ conditions: [], allergies: [], notes: '' }, c.health && typeof c.health === 'object' ? c.health : {});
+      c.health.conditions = Array.isArray(c.health.conditions) ? c.health.conditions.filter(Boolean) : splitTags(c.health.conditions || '');
+      c.health.allergies = Array.isArray(c.health.allergies) ? c.health.allergies.filter(Boolean) : splitTags(c.health.allergies || '');
+      c.health.notes = String(c.health.notes || '');
       c.createdAt = c.createdAt || Date.now();
       c.updatedAt = c.updatedAt || c.createdAt;
       return c;
@@ -183,18 +197,27 @@
     const ids = new Set(s.contacts.map((c) => c.id));
     s.relationships = s.relationships.filter((r) =>
       r && ids.has(r.a) && ids.has(r.b) && r.a !== r.b &&
-      ['parent', 'partner', 'sibling'].includes(r.type)
+      ['parent', 'partner', 'sibling', 'friend'].includes(r.type)
     ).map((r) => ({ id: r.id || uid('r'), type: r.type, a: r.a, b: r.b, note: r.note || '', createdAt: r.createdAt || Date.now() }));
 
     s.events = s.events.filter((e) => e && typeof e === 'object').map((e) => ({
       id: e.id || uid('e'),
-      type: ['visit', 'trip', 'event'].includes(e.type) ? e.type : 'event',
+      type: ['visit', 'trip', 'event', 'call', 'message', 'social'].includes(e.type) ? e.type : 'event',
       title: String(e.title || '').slice(0, 120),
       date: parseYMD(e.date) ? e.date : todayYMD(),
       endDate: parseYMD(e.endDate) && parseYMD(e.endDate) >= parseYMD(e.date) ? e.endDate : '',
       place: String(e.place || ''),
       notes: String(e.notes || ''),
       people: Array.isArray(e.people) ? e.people.filter((p) => ids.has(p)) : [],
+      direction: e.direction === 'in' || e.direction === 'out' ? e.direction : '',
+      via: String(e.via || ''),
+      meetups: Array.isArray(e.meetups) ? e.meetups.filter((m) => m && parseYMD(m.date)).map((m) => ({
+        id: m.id || uid('m'),
+        date: m.date,
+        people: Array.isArray(m.people) ? m.people.filter((p) => ids.has(p)) : [],
+        place: String(m.place || ''),
+        note: String(m.note || '')
+      })) : [],
       createdAt: e.createdAt || Date.now(),
       updatedAt: e.updatedAt || e.createdAt || Date.now()
     }));
@@ -222,6 +245,9 @@
     const hay = [
       c.first, c.last, c.nickname, c.notes,
       (c.tags || []).join(' '),
+      (c.abilities || []).join(' '),
+      (c.career || []).map((j) => [j.title, j.employer].filter(Boolean).join(' ')).join(' '),
+      c.school ? [c.school.name, c.school.grade, c.school.class].filter(Boolean).join(' ') : '',
       (c.phones || []).map((p) => p.number).join(' '),
       (c.emails || []).join(' '),
       Object.values(c.address || {}).join(' ')
@@ -235,8 +261,15 @@
     const now = Date.now();
     const c = Object.assign({
       id: uid('p'), first: '', last: '', nickname: '', phones: [], emails: [],
-      address: {}, birthday: null, notes: '', photo: '', tags: [], createdAt: now, updatedAt: now
+      address: {}, birthday: null, notes: '', photo: '', tags: [],
+      career: [], school: { name: '', grade: '', class: '', note: '' },
+      abilities: [], health: { conditions: [], allergies: [], notes: '' },
+      lastContacted: '', createdAt: now, updatedAt: now
     }, data || {});
+    if (!c.school) c.school = { name: '', grade: '', class: '', note: '' };
+    if (!c.health) c.health = { conditions: [], allergies: [], notes: '' };
+    if (!Array.isArray(c.career)) c.career = [];
+    if (!Array.isArray(c.abilities)) c.abilities = [];
     c.id = c.id || uid('p');
     state.contacts.push(c);
     commit();
@@ -254,7 +287,12 @@
   function deleteContact(id) {
     state.contacts = state.contacts.filter((c) => c.id !== id);
     state.relationships = state.relationships.filter((r) => r.a !== id && r.b !== id);
-    state.events.forEach((e) => { e.people = e.people.filter((p) => p !== id); });
+    state.events.forEach((e) => {
+      e.people = e.people.filter((p) => p !== id);
+      (e.meetups || []).forEach((m) => { m.people = (m.people || []).filter((p) => p !== id); });
+    });
+    // A one-to-one call or message has no meaning without the person.
+    state.events = state.events.filter((e) => !(['call', 'message', 'social'].includes(e.type) && !e.people.length));
     if (state.settings.meId === id) state.settings.meId = null;
     commit();
   }
@@ -295,6 +333,17 @@
     return Array.from(out.values());
   }
 
+  function friendsOf(id) {
+    const out = new Map();
+    state.relationships.forEach((r) => {
+      if (r.type !== 'friend') return;
+      if (r.a !== id && r.b !== id) return;
+      const other = getContact(r.a === id ? r.b : r.a);
+      if (other) out.set(other.id, other);
+    });
+    return Array.from(out.values());
+  }
+
   function descendantsOf(id, seen) {
     seen = seen || new Set();
     childrenOf(id).forEach((c) => {
@@ -308,7 +357,7 @@
   function relationExists(type, a, b) {
     return state.relationships.some((r) => {
       if (r.type !== type) return false;
-      if (type === 'partner' || type === 'sibling') {
+      if (type === 'partner' || type === 'sibling' || type === 'friend') {
         return (r.a === a && r.b === b) || (r.a === b && r.b === a);
       }
       return r.a === a && r.b === b;
@@ -335,7 +384,10 @@
 
   /* --------------------------------------------------------------- events */
 
-  const EVENT_TYPES = { visit: 'Visit', trip: 'Trip', event: 'Event' };
+  const EVENT_TYPES = {
+    visit: 'Visit', trip: 'Trip', event: 'Event',
+    call: 'Call', message: 'Message', social: 'Social'
+  };
 
   function events() {
     return state.events.slice().sort((a, b) => {
@@ -358,12 +410,17 @@
       place: '',
       notes: '',
       people: [],
+      direction: '',
+      via: '',
+      meetups: [],
       createdAt: now,
       updatedAt: now
     };
     Object.assign(e, data || {});
+    if (!Array.isArray(e.meetups)) e.meetups = [];
     e.id = e.id || uid('e');
     e.people = Array.isArray(e.people) ? e.people.filter((id) => getContact(id)) : [];
+    e.meetups.forEach((m) => { m.people = (m.people || []).filter((id) => getContact(id)); });
     state.events.push(e);
     commit();
     return e;
@@ -374,6 +431,7 @@
     if (!e) return null;
     Object.assign(e, patch, { updatedAt: Date.now() });
     if (Array.isArray(e.people)) e.people = e.people.filter((pid) => getContact(pid));
+    if (Array.isArray(e.meetups)) e.meetups.forEach((m) => { m.people = (m.people || []).filter((pid) => getContact(pid)); });
     if (e.endDate && parseYMD(e.endDate) < parseYMD(e.date)) e.endDate = '';
     commit();
     return e;
@@ -393,6 +451,73 @@
     return state.events
       .filter((e) => parseYMD(e.date) && parseYMD(e.date) >= today)
       .sort((a, b) => parseYMD(a.date) - parseYMD(b.date));
+  }
+
+  /* -------------------------------------------------------------- career */
+
+  function currentJob(c) {
+    if (!c || !Array.isArray(c.career) || !c.career.length) return null;
+    return c.career.find((j) => j.current) || c.career[0];
+  }
+
+  function normalizePlace(v) {
+    return String(v || '')
+      .toLowerCase()
+      .replace(/[.,]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /* Contacts whose city (or region) matches a free-text place. */
+  function contactsInPlace(place) {
+    const q = normalizePlace(place);
+    if (!q) return [];
+    const parts = q.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
+    return state.contacts.filter((c) => {
+      const city = normalizePlace(c.address && c.address.city);
+      const region = normalizePlace(c.address && c.address.region);
+      const country = normalizePlace(c.address && c.address.country);
+      if (!city) return false;
+      return parts.some((p) => p === city || (p.length > 3 && (city.includes(p) || p.includes(city)))) ||
+        (region && parts.some((p) => p === region));
+    });
+  }
+
+  /* -------------------------------------------------------------- meetups */
+
+  function addMeetup(eventId, data) {
+    const e = getEvent(eventId);
+    if (!e) return null;
+    const m = {
+      id: uid('m'),
+      date: (data && data.date) || e.date,
+      people: (data && data.people) || [],
+      place: (data && data.place) || '',
+      note: (data && data.note) || ''
+    };
+    e.meetups = (e.meetups || []).concat(m);
+    e.updatedAt = Date.now();
+    commit();
+    return m;
+  }
+
+  function updateMeetup(eventId, meetupId, patch) {
+    const e = getEvent(eventId);
+    if (!e) return null;
+    const m = (e.meetups || []).find((x) => x.id === meetupId);
+    if (!m) return null;
+    Object.assign(m, patch);
+    e.updatedAt = Date.now();
+    commit();
+    return m;
+  }
+
+  function removeMeetup(eventId, meetupId) {
+    const e = getEvent(eventId);
+    if (!e) return;
+    e.meetups = (e.meetups || []).filter((m) => m.id !== meetupId);
+    e.updatedAt = Date.now();
+    commit();
   }
 
   /* ------------------------------------------------------------ catch up */
@@ -507,6 +632,10 @@
       next.relationships.forEach((r) => {
         if (!relIds.has(r.id) && ids.has(r.a) && ids.has(r.b)) state.relationships.push(r);
       });
+      const eventIds = new Set(state.events.map((e) => e.id));
+      (next.events || []).forEach((e) => {
+        if (!eventIds.has(e.id)) state.events.push(e);
+      });
       if (!state.settings.meId && next.settings.meId) state.settings.meId = next.settings.meId;
     } else {
       state = next;
@@ -527,19 +656,74 @@
     const mk = (data, extra) => Object.assign({
       id: uid('p'), first: '', last: '', nickname: '', phones: [], emails: [],
       address: {}, birthday: null, notes: '', photo: '', tags: [],
-      createdAt: Date.now(), updatedAt: Date.now()
+      career: [], school: { name: '', grade: '', class: '', note: '' },
+      abilities: [], health: { conditions: [], allergies: [], notes: '' },
+      lastContacted: '', createdAt: Date.now(), updatedAt: Date.now()
     }, data, extra);
 
-    const rosa = mk({ first: 'Rosa', last: 'Delgado', birthday: { y: 1949, m: 3, d: 8 }, phones: [{ label: 'home', number: '+34 954 221 118' }], address: { street: 'Calle Feria 12', city: 'Sevilla', country: 'Spain' }, tags: ['grandmother'], notes: 'Makes the best tortilla. Visits on Sunday afternoons.' });
-    const miguel = mk({ first: 'Miguel', last: 'Delgado', birthday: { y: 1946, m: 9, d: 21 }, phones: [{ label: 'mobile', number: '+34 611 452 900' }], tags: ['grandfather'] });
-    const carmen = mk({ first: 'Carmen', last: 'Delgado', birthday: { y: 1952, m: 12, d: 2 }, address: { city: 'Córdoba', country: 'Spain' }, tags: ['great-aunt'] });
-    const elena = mk({ first: 'Elena', last: 'Delgado', birthday: { y: 1974, m: 7, d: 14 }, phones: [{ label: 'mobile', number: '+34 622 118 330' }], emails: ['elena@example.com'], address: { street: 'Calle Betis 40', city: 'Sevilla', country: 'Spain' }, tags: ['cousin'], notes: 'Organises the summer trip every August.' });
-    const tomas = mk({ first: 'Tomás', last: 'Delgado', birthday: { y: 1978, m: 1, d: 30 }, phones: [{ label: 'mobile', number: '+34 699 004 512' }], tags: ['uncle'] });
-    const james = mk({ first: 'James', last: 'Okafor', birthday: { y: 1972, m: 4, d: 5 }, emails: ['james@example.com'], tags: ['partner'] });
-    const priya = mk({ first: 'Priya', last: 'Nair', birthday: { y: 1980, m: 11, d: 19 }, tags: ['partner'] });
-    const maya = mk({ first: 'Maya', last: 'Okafor', birthday: { y: 2003, m: 6, d: 25 }, tags: ['daughter'] });
-    const noah = mk({ first: 'Noah', last: 'Okafor', birthday: { y: 2007, m: 2, d: 11 }, tags: ['son'] });
-    const leo = mk({ first: 'Leo', last: 'Delgado', birthday: { y: 2012, m: 10, d: 7 }, tags: ['cousin'] });
+    const rosa = mk({
+      first: 'Rosa', last: 'Delgado', birthday: { y: 1949, m: 3, d: 8 },
+      phones: [{ label: 'home', number: '+34 954 221 118' }],
+      address: { street: 'Calle Feria 12', city: 'Sevilla', country: 'Spain' },
+      tags: ['grandmother'], notes: 'Makes the best tortilla. Visits on Sunday afternoons.',
+      career: [{ id: 'j_rosa', title: 'Primary school teacher', employer: 'CEIP Feria', from: '1968-09', to: '2010-06', current: false }],
+      abilities: ['cooking', 'telling stories', 'keeping everyone fed'],
+      health: { conditions: ['arthritis'], allergies: [], notes: 'Knee replaced in 2019. Prefers the ground floor.' }
+    });
+    const miguel = mk({
+      first: 'Miguel', last: 'Delgado', birthday: { y: 1946, m: 9, d: 21 },
+      phones: [{ label: 'mobile', number: '+34 611 452 900' }], tags: ['grandfather'],
+      career: [{ id: 'j_miguel', title: 'Mechanic', employer: 'Talleres Delgado', from: '1962-01', to: '2008-12', current: false }],
+      abilities: ['fixing anything', 'gardening']
+    });
+    const carmen = mk({
+      first: 'Carmen', last: 'Delgado', birthday: { y: 1952, m: 12, d: 2 },
+      address: { city: 'Córdoba', country: 'Spain' }, tags: ['great-aunt'],
+      career: [{ id: 'j_carmen', title: 'Nurse', employer: 'Hospital Reina Sofía', from: '1974-09', to: '2017-03', current: false }],
+      abilities: ['knitting', 'remembering every birthday']
+    });
+    const elena = mk({
+      first: 'Elena', last: 'Delgado', birthday: { y: 1974, m: 7, d: 14 },
+      phones: [{ label: 'mobile', number: '+34 622 118 330' }], emails: ['elena@example.com'],
+      address: { street: 'Calle Betis 40', city: 'Sevilla', country: 'Spain' },
+      tags: ['cousin'], notes: 'Organises the summer trip every August.',
+      career: [{ id: 'j_elena', title: 'Architect', employer: 'Estudio Sur', from: '2001-09', current: true }],
+      abilities: ['drawing plans', 'finding cheap flights', 'hosting']
+    });
+    const tomas = mk({
+      first: 'Tomás', last: 'Delgado', birthday: { y: 1978, m: 1, d: 30 },
+      phones: [{ label: 'mobile', number: '+34 699 004 512' }], tags: ['uncle'],
+      career: [{ id: 'j_tomas', title: 'History teacher', employer: 'IES Triana', from: '2004-09', current: true }],
+      abilities: ['explaining things', 'chess']
+    });
+    const james = mk({
+      first: 'James', last: 'Okafor', birthday: { y: 1972, m: 4, d: 5 },
+      emails: ['james@example.com'], tags: ['partner'],
+      career: [{ id: 'j_james', title: 'Software engineer', employer: 'Freelance', from: '1998-06', current: true }],
+      abilities: ['making coffee', 'patience']
+    });
+    const priya = mk({
+      first: 'Priya', last: 'Nair', birthday: { y: 1980, m: 11, d: 19 },
+      address: { city: 'Granada', country: 'Spain' }, tags: ['partner'],
+      career: [{ id: 'j_priya', title: 'Doctor', employer: 'Hospital Virgen de las Nieves', from: '2006-09', current: true }],
+      abilities: ['staying calm', 'running']
+    });
+    const maya = mk({
+      first: 'Maya', last: 'Okafor', birthday: { y: 2003, m: 6, d: 25 }, tags: ['daughter'],
+      school: { name: 'University of Sevilla', grade: '3rd year', class: 'Biology', note: '' },
+      abilities: ['painting', 'languages']
+    });
+    const noah = mk({
+      first: 'Noah', last: 'Okafor', birthday: { y: 2007, m: 2, d: 11 }, tags: ['son'],
+      school: { name: 'IES Triana', grade: 'Grade 12', class: '12B', note: 'Exams in June' },
+      abilities: ['football', 'maths'],
+      health: { conditions: ['asthma'], allergies: ['pollen'], notes: 'Inhaler in his school bag.' }
+    });
+    const leo = mk({
+      first: 'Leo', last: 'Delgado', birthday: { y: 2012, m: 10, d: 7 }, tags: ['cousin'],
+      school: { name: 'CEIP San Jacinto', grade: 'Grade 8', class: '8A', note: '' },
+      abilities: ['guitar', 'making friends']
+    });
 
     const all = [rosa, miguel, carmen, elena, tomas, james, priya, maya, noah, leo];
     state.contacts.push(...all);
@@ -558,18 +742,38 @@
     link('parent', james, noah);
     link('parent', tomas, leo);
     link('parent', priya, leo);
+    link('friend', elena, priya);
+    link('friend', tomas, james);
 
     const ago = (n) => toYMD(new Date(Date.now() - n * 86400000));
     const ahead = (n) => toYMD(new Date(Date.now() + n * 86400000));
-    const moment = (type, title, date, endDate, place, people, notes) => state.events.push({
-      id: uid('e'), type, title, date, endDate: endDate || '', place: place || '',
-      notes: notes || '', people: people.map((p) => p.id),
+    const moment = (type, title, date, endDate, place, people, notes) => {
+      const e = {
+        id: uid('e'), type, title, date, endDate: endDate || '', place: place || '',
+        notes: notes || '', people: people.map((p) => p.id),
+        direction: '', via: '', meetups: [],
+        createdAt: Date.now(), updatedAt: Date.now()
+      };
+      state.events.push(e);
+      return e;
+    };
+    const log = (type, date, contact, extra) => state.events.push(Object.assign({
+      id: uid('e'), type, title: '', date, endDate: '', place: '', notes: '',
+      people: [contact.id], direction: '', via: '', meetups: [],
       createdAt: Date.now(), updatedAt: Date.now()
-    });
+    }, extra));
+
     moment('visit', 'Sunday lunch at Abuela’s', ago(9), '', 'Calle Feria 12, Sevilla', [rosa, miguel, elena, maya], 'Tortilla, lots of noise, Miguel told the same story twice.');
     moment('trip', 'Sierra de Grazalema', ago(64), ago(58), 'Grazalema', [elena, james, maya, noah], 'Long walks, cold nights, no phone signal.');
     moment('event', 'Noah’s birthday dinner', ago(35), '', 'Casa de Elena', [elena, james, noah, maya]);
-    moment('trip', 'Granada in winter', ahead(26), ahead(30), 'Granada', [elena, james]);
+    const granada = moment('trip', 'Granada in winter', ahead(26), ahead(30), 'Granada', [elena, james]);
+    granada.meetups = [{
+      id: uid('m'), date: ahead(27), people: [elena.id, james.id],
+      place: 'Café Bib Rambla', note: 'Lunch at 1pm'
+    }];
+    log('call', ago(6), elena, { direction: 'out', via: 'WhatsApp', notes: 'Talked about the Granada trip.' });
+    log('message', ago(12), rosa, { direction: 'in', via: 'SMS' });
+    log('social', ago(20), james, { direction: 'out', via: 'Instagram' });
     // People have been in the book a while, so catch-up nudges have something to show.
     const longAgo = Date.now() - 400 * 86400000;
     all.forEach((p) => { p.createdAt = longAgo; });
@@ -694,6 +898,7 @@
     deleteContact,
 
     relationships: getRelationships,
+    friendsOf,
     partnersOf,
     parentsOf,
     childrenOf,
@@ -703,6 +908,11 @@
     removeRelationship,
 
     EVENT_TYPES,
+    currentJob,
+    contactsInPlace,
+    addMeetup,
+    updateMeetup,
+    removeMeetup,
     events,
     getEvent,
     addEvent,

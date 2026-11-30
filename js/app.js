@@ -3,7 +3,7 @@
   'use strict';
 
   const UI = Kin.UI;
-  let currentTab = 'people';
+  let currentTab = 'home';
   let installEvent = null;
 
   Kin.canInstall = false;
@@ -17,6 +17,8 @@
     { re: /^\/dates\/?$/, view: 'dates', tab: 'dates' },
     { re: /^\/moments\/?$/, view: 'moments', tab: 'moments' },
     { re: /^\/moment\/(.+?)\/?$/, view: 'moment', tab: 'moments' },
+    { re: /^\/plan\/?$/, view: 'plan', tab: 'moments' },
+    { re: /^\/plan\/(.+?)\/?$/, view: 'plan', tab: 'moments' },
     { re: /^\/catchup\/?$/, view: 'catchup', tab: 'home' },
     { re: /^\/settings\/?$/, view: 'settings', tab: 'home' }
   ];
@@ -90,7 +92,7 @@
     const path = parseHash();
     let route = null;
     for (const r of ROUTES) { if (r.re.test(path)) { route = r; break; } }
-    if (!route) { location.hash = '#/people'; return; }
+    if (!route) { location.hash = '#/home'; return; }
 
     const match = path.match(route.re);
     const params = match ? match.slice(1) : [];

@@ -71,13 +71,17 @@
       </a>`).join('');
 
     const planRows = plans.map((e) => Kin.moments.momentRow(e)).join('');
+    const nextTrip = plans.find((e) => e.type === 'trip' && e.place);
+    const tripLocals = nextTrip
+      ? Kin.contactsInPlace(nextTrip.place).filter((c) => !(nextTrip.people || []).includes(c.id))
+      : [];
 
     const catchRows = catchUp.map(({ contact, days, never }) => `
       <a class="row" href="#/person/${encodeURIComponent(contact.id)}">
         ${UI().avatar(contact, 44)}
         <span class="row-main">
           <span class="row-title">${UI().esc(Kin.displayName(contact))}</span>
-          <span class="row-sub">${never ? 'Added ' + UI().relDays(days) + ' · no visits yet' : 'Last seen ' + UI().relDays(days)}</span>
+          <span class="row-sub">${never ? 'Added ' + UI().relDays(days) + ' · no contact yet' : 'Last contact ' + UI().relDays(days)}</span>
         </span>
         <span class="chip ${days > 120 ? 'chip-warm' : ''}">${UI().icon('clock', 14)}<span>${days < 60 ? Math.round(days / 7) + 'w' : Math.round(days / 30) + 'mo'}</span></span>
       </a>`).join('');
@@ -86,7 +90,7 @@
       <div class="home-hero">
         <div class="home-hero-text">
           <h2>${UI().esc(greeting)}</h2>
-          <p>${catchUpTotal ? `${catchUpTotal} ${catchUpTotal === 1 ? 'person could' : 'people could'} use a call` : 'Everyone is up to date'}</p>
+          <p>${!s.settings.showCatchUp ? 'Your people, close at hand' : catchUpTotal ? `${catchUpTotal} ${catchUpTotal === 1 ? 'person could' : 'people could'} use a call` : 'Everyone is up to date'}</p>
         </div>
         ${me ? `<a href="#/person/${encodeURIComponent(me.id)}">${UI().avatar(me, 52)}</a>` : `<span class="home-hero-mark">${UI().icon('tree', 28)}</span>`}
       </div>
@@ -94,7 +98,7 @@
       <div class="quick-grid">
         <button class="quick-tile" type="button" data-quick-add>${UI().icon('plus', 20)}<span>Person</span></button>
         <button class="quick-tile" type="button" data-quick-visit>${UI().icon('home', 20)}<span>Visit</span></button>
-        <button class="quick-tile" type="button" data-quick-trip>${UI().icon('plane', 20)}<span>Trip</span></button>
+        <button class="quick-tile" type="button" data-quick-plan>${UI().icon('plane', 20)}<span>Plan</span></button>
         <button class="quick-tile" type="button" data-quick-event>${UI().icon('star', 20)}<span>Event</span></button>
       </div>
 
@@ -102,6 +106,14 @@
         <section class="card">
           <div class="section-head"><h3>Coming up</h3><a class="link-btn" href="#/dates">Dates ${UI().icon('chevron', 14)}</a></div>
           ${bdayRows}${planRows}
+          ${nextTrip ? `<a class="plan-nudge" href="#/plan/${encodeURIComponent(nextTrip.id)}">
+            <span class="plan-nudge-icon">${UI().icon('pin', 18)}</span>
+            <span class="plan-nudge-text">
+              <strong>${tripLocals.length ? `${tripLocals.length} ${tripLocals.length === 1 ? 'person you know' : 'people you know'} in ${UI().esc(nextTrip.place)}` : `Plan your time in ${UI().esc(nextTrip.place)}`}</strong>
+              <span>Arrange meetups, day by day</span>
+            </span>
+            ${UI().icon('chevron', 16)}
+          </a>` : ''}
         </section>` : ''}
 
       ${catchRows ? `
@@ -124,7 +136,7 @@
 
     root.querySelector('[data-quick-add]').addEventListener('click', () => Kin.openContactForm(null));
     root.querySelectorAll('[data-quick-visit]').forEach((b) => b.addEventListener('click', () => Kin.moments.openForm({ type: 'visit' })));
-    root.querySelector('[data-quick-trip]').addEventListener('click', () => Kin.moments.openForm({ type: 'trip' }));
+    root.querySelector('[data-quick-plan]').addEventListener('click', () => { location.hash = '#/plan'; });
     root.querySelector('[data-quick-event]').addEventListener('click', () => Kin.moments.openForm({ type: 'event' }));
   };
 
@@ -145,7 +157,7 @@
     }
 
     root.innerHTML = `
-      <p class="muted small page-note">Sorted by the longest time since a visit, trip or call. Change the window in Settings.</p>
+      <p class="muted small page-note">Sorted by the longest time since a visit, trip, call or message. Change the window in Settings.</p>
       <div class="list">
         ${list.map(({ contact, days, never }) => `
           <div class="row">
@@ -153,15 +165,19 @@
               ${UI().avatar(contact, 46)}
               <span class="row-main">
                 <span class="row-title">${UI().esc(Kin.displayName(contact))}</span>
-                <span class="row-sub">${never ? 'Added ' + UI().relDays(days) + ' · no visits logged' : 'Last seen ' + UI().relDays(days)}</span>
+                <span class="row-sub">${never ? 'Added ' + UI().relDays(days) + ' · no contact logged' : 'Last contact ' + UI().relDays(days)}</span>
               </span>
             </a>
+            <button class="icon-btn sm" type="button" data-call="${encodeURIComponent(contact.id)}" aria-label="Log a call with ${UI().esc(Kin.displayName(contact))}">${UI().icon('call', 18)}</button>
             <button class="icon-btn sm" type="button" data-log="${encodeURIComponent(contact.id)}" aria-label="Log a visit with ${UI().esc(Kin.displayName(contact))}">${UI().icon('home', 18)}</button>
           </div>`).join('')}
       </div>`;
 
     root.querySelectorAll('[data-log]').forEach((b) => b.addEventListener('click', () => {
       Kin.moments.logVisit(Kin.getContact(decodeURIComponent(b.getAttribute('data-log'))));
+    }));
+    root.querySelectorAll('[data-call]').forEach((b) => b.addEventListener('click', () => {
+      Kin.moments.openLog(Kin.getContact(decodeURIComponent(b.getAttribute('data-call'))), 'call');
     }));
   };
 })(window);

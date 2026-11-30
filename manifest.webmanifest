@@ -1,7 +1,7 @@
 {
-  "name": "Kin — Family Contacts",
+  "name": "Kin — Family, History & Moments",
   "short_name": "Kin",
-  "description": "A private, on-device contact and family book: phone numbers, addresses, birthdays, trips and visits, all kept on your phone.",
+  "description": "A private, on-device family book: jobs, school, health, extended family, friendships, birthdays, contact history, visits and trips — all kept on your phone.",
   "id": "kin-family-contacts",
   "start_url": "./index.html",
   "scope": "./",

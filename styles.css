@@ -860,9 +860,12 @@ input, select, textarea { font: inherit; color: inherit; }
   background: var(--surface-2);
   color: var(--muted);
 }
-.moment-badge.visit { background: var(--accent-soft); color: var(--accent); }
-.moment-badge.trip { background: var(--blue-soft); color: var(--blue); }
-.moment-badge.event { background: var(--warm-soft); color: var(--warm); }
+.moment-badge.visit,
+.moment-badge.call { background: var(--accent-soft); color: var(--accent); }
+.moment-badge.trip,
+.moment-badge.message { background: var(--blue-soft); color: var(--blue); }
+.moment-badge.event,
+.moment-badge.social { background: var(--warm-soft); color: var(--warm); }
 
 .avatar-stack { display: inline-flex; align-items: center; flex: none; }
 .avatar-stack .avatar {
@@ -898,9 +901,12 @@ input, select, textarea { font: inherit; color: inherit; }
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
-.moment-hero.visit { background: linear-gradient(165deg, var(--accent-soft), var(--surface) 72%); }
-.moment-hero.trip { background: linear-gradient(165deg, var(--blue-soft), var(--surface) 72%); }
-.moment-hero.event { background: linear-gradient(165deg, var(--warm-soft), var(--surface) 72%); }
+.moment-hero.visit,
+.moment-hero.call { background: linear-gradient(165deg, var(--accent-soft), var(--surface) 72%); }
+.moment-hero.trip,
+.moment-hero.message { background: linear-gradient(165deg, var(--blue-soft), var(--surface) 72%); }
+.moment-hero.event,
+.moment-hero.social { background: linear-gradient(165deg, var(--warm-soft), var(--surface) 72%); }
 .moment-hero-icon {
   display: grid; place-items: center;
   width: 58px; height: 58px;
@@ -910,9 +916,12 @@ input, select, textarea { font: inherit; color: inherit; }
   margin-bottom: 4px;
   box-shadow: var(--shadow);
 }
-.moment-hero.visit .moment-hero-icon { color: var(--accent); }
-.moment-hero.trip .moment-hero-icon { color: var(--blue); }
-.moment-hero.event .moment-hero-icon { color: var(--warm); }
+.moment-hero.visit .moment-hero-icon,
+.moment-hero.call .moment-hero-icon { color: var(--accent); }
+.moment-hero.trip .moment-hero-icon,
+.moment-hero.message .moment-hero-icon { color: var(--blue); }
+.moment-hero.event .moment-hero-icon,
+.moment-hero.social .moment-hero-icon { color: var(--warm); }
 .moment-hero h2 { font-size: 22px; line-height: 1.25; }
 .moment-hero p { color: var(--muted); font-size: 14px; }
 
@@ -1077,3 +1086,225 @@ input, select, textarea { font: inherit; color: inherit; }
   background: var(--accent);
 }
 .tab { position: relative; }
+
+/* =========================================================== v3 additions */
+
+/* ------------------------------------------------------ person page tabs */
+
+.hero-role {
+  margin: 0 0 7px;
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-tabs { margin: 0 0 12px; }
+.person-panel { display: flow-root; }
+
+.chips button.chip {
+  border: 1px solid var(--line);
+  font-family: inherit;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.chips button.chip-person { padding: 4px 8px 4px 4px; }
+.chips button.chip .i { color: var(--muted); }
+
+/* ------------------------------------------------------ contact history */
+
+.log-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.log-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 11px 4px 9px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: transform 0.12s, background 0.15s;
+}
+.log-btn .i { color: var(--accent); }
+.log-btn:active { transform: scale(0.96); background: var(--surface-2); }
+
+/* ------------------------------------------------------------- about bits */
+
+.chip-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 16px;
+}
+.chip-label {
+  font-size: 11px;
+  font-weight: 680;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  min-width: 74px;
+}
+.chip-ability { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+.chip-friend { background: var(--warm-soft); color: var(--warm); }
+.privacy-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.privacy-note .i { flex: none; }
+
+.form-more {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 0 13px;
+  background: var(--surface-2);
+}
+.form-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.form-more > summary::-webkit-details-marker { display: none; }
+.form-more[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.form-more > summary .i { color: var(--accent); }
+.form-more > .field, .form-more > .field-grid { margin-bottom: 12px; }
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.switch-row input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* ------------------------------------------------------------ meetups */
+
+.meetup-list { padding-bottom: 6px; }
+.meetup-row {
+  border-top: 1px solid var(--line);
+  gap: 11px;
+}
+.meetup-list > .meetup-row:first-child { border-top: 0; }
+.meetup-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  flex: none;
+  line-height: 1.05;
+}
+.meetup-day strong { font-size: 17px; font-weight: 720; }
+.meetup-day span { font-size: 10px; font-weight: 640; text-transform: uppercase; letter-spacing: 0.04em; }
+.card .meetup-row .i { color: var(--muted); }
+
+/* --------------------------------------------------------- plan a trip */
+
+.seg-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+}
+.seg-scroll::-webkit-scrollbar { display: none; }
+.seg-scroll .seg-btn { flex: 1 0 auto; }
+
+.card-title-row { display: flex; align-items: center; justify-content: space-between; }
+.pad-form { padding: 4px 16px 12px; }
+.place-hint { margin: -7px 0 0; }
+.place-hint .link-btn { font-size: 13px; }
+
+.plan-nudge {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 4px 12px 10px;
+  padding: 10px 11px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--accent-soft) 46%, var(--surface));
+  color: var(--text-2);
+}
+.plan-nudge-icon {
+  display: grid; place-items: center;
+  width: 34px; height: 34px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+.plan-nudge-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.plan-nudge-text strong { font-size: 13.5px; font-weight: 640; }
+.plan-nudge-text span { font-size: 12px; color: var(--muted); }
+.plan-nudge > .i { color: var(--accent); }
+
+.plan-actions {
+  display: flex;
+  gap: 9px;
+  padding: 4px 0 26px;
+}
+.plan-actions .btn { flex: 1; }
+
+.auto-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  padding: 2px 14px 12px;
+}
+.auto-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 4px;
+  min-height: 66px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+.auto-btn .i { color: var(--accent); }
+.auto-btn:active { background: var(--surface-2); }
+#plan-people { padding: 0 16px 12px; }
+.plan-meetup { padding: 10px 12px 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.plan-meetup:active { background: var(--surface-2); }
+#plan-meetups > .plan-meetup:first-child { border-top: 0; }
+
+.icon-btn.accent { color: var(--accent); background: var(--accent-soft); }
+.icon-btn.accent:active { background: var(--accent); color: var(--accent-text); }
+
+/* ---------------------------------------------------------- tree extras */
+
+.tree-mode { margin: 12px 0 0; }
+.tree-mode .seg-btn { font-size: 12.5px; padding: 6px 10px; }

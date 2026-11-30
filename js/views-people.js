@@ -1,9 +1,10 @@
-/* Kin — views: people list, person detail, person editor */
+/* Kin — people: list, person detail (tabs), editor, work history */
 (function (global) {
   'use strict';
 
   const UI = () => Kin.UI;
   const listState = { q: '' };
+  const personState = { tab: 'about', showHealth: false, lastId: null };
 
   /* ------------------------------------------------------------ helpers */
 
@@ -26,13 +27,46 @@
       const idx = months.findIndex((x) => x.toLowerCase().startsWith(m[1].toLowerCase().slice(0, 3)));
       if (idx >= 0) return { y: m[3] ? +m[3] : null, m: idx + 1, d: +m[2] };
     }
-    return undefined; // invalid
+    return undefined;
   }
 
   function birthChip(c) {
     const b = Kin.nextBirthday(c.birthday);
     if (!b || b.days > 45) return '';
     return `<span class="chip ${b.days <= 14 ? 'chip-accent' : ''}">${UI().icon('cake', 14)}<span>${b.days === 0 ? 'Today' : UI().daysText(b.days)}</span></span>`;
+  }
+
+  function monthLabel(v) {
+    const m = String(v || '').match(/^(\d{4})-(\d{2})$/);
+    if (!m) return String(v || '');
+    return `${UI().MONTHS_SHORT[Number(m[2]) - 1] || m[2]} ${m[1]}`;
+  }
+
+  function careerYears(j) {
+    const from = monthLabel(j.from);
+    const to = j.current ? 'now' : monthLabel(j.to);
+    if (!from && !to) return '';
+    return from && to ? `${from} – ${to}` : (from || to);
+  }
+
+  function sortedCareer(c) {
+    return (c.career || []).slice().sort((a, b) => {
+      if (a.current !== b.current) return a.current ? -1 : 1;
+      return String(b.from || '').localeCompare(String(a.from || ''));
+    });
+  }
+
+  function jobRow(j) {
+    const head = [j.title, j.employer].filter(Boolean).join(' · ') || 'Job';
+    return `
+      <button class="row row-btn" type="button" data-edit-job="${UI().esc(j.id)}">
+        <span class="row-icon">${UI().icon('briefcase', 19)}</span>
+        <span class="row-main">
+          <span class="row-title">${UI().esc(head)}</span>
+          <span class="row-sub">${UI().esc(careerYears(j) || 'No dates')}</span>
+        </span>
+        ${j.current ? '<span class="chip chip-accent">Current</span>' : ''}
+      </button>`;
   }
 
   /* --------------------------------------------------------- people list */
@@ -46,7 +80,7 @@
     Kin.setHeader({
       title: 'People',
       subtitle: s.contacts.length
-        ? `${s.contacts.length} ${s.contacts.length === 1 ? 'person' : 'people'} · ${s.relationships.length} family links`
+        ? `${s.contacts.length} ${s.contacts.length === 1 ? 'person' : 'people'} · ${s.relationships.length} links`
         : 'Your family and friends',
       actions: [{ icon: 'plus', label: 'Add person', onClick: () => openContactForm(null) }]
     });
@@ -59,10 +93,12 @@
         letter = initial;
         rows.push(`<div class="list-letter">${UI().esc(initial)}</div>`);
       }
+      const job = Kin.currentJob(c);
+      const school = c.school && c.school.name ? [c.school.name, c.school.grade].filter(Boolean).join(' · ') : '';
       const sub = [
         c.phones && c.phones[0] && c.phones[0].number,
         c.address && c.address.city
-      ].filter(Boolean).join(' · ');
+      ].filter(Boolean).join(' · ') || [job ? [job.title, job.employer].filter(Boolean).join(' · ') : '', school].filter(Boolean).join(' · ');
       rows.push(`
         <a class="row" href="#/person/${encodeURIComponent(c.id)}">
           ${UI().avatar(c, 46)}
@@ -77,7 +113,7 @@
     root.innerHTML = `
       <div class="searchbar sticky">
         ${UI().icon('search', 18)}
-        <input type="search" id="people-search" placeholder="Search name, phone, place…" autocomplete="off" value="${UI().esc(q)}" />
+        <input type="search" id="people-search" placeholder="Search name, phone, place, job…" autocomplete="off" value="${UI().esc(q)}" />
         ${q ? `<button class="icon-btn" type="button" data-clear-search aria-label="Clear search">${UI().icon('x', 18)}</button>` : ''}
       </div>
       ${list.length ? `<div class="list">${rows.join('')}</div>` : emptyState(q)}
@@ -93,8 +129,6 @@
         if (next) { next.focus(); try { next.setSelectionRange(cursor, cursor); } catch (e) {} }
       });
     }
-    const clear = root.querySelector('[data-clear-search]');
-    if (clear) clear.addEventListener('click', () => { listState.q = ''; Kin.rerender(); });
   };
 
   function emptyState(q) {
@@ -102,20 +136,19 @@
       return `<div class="empty">
         ${UI().icon('search', 34)}
         <h3>No one matches “${UI().esc(q)}”</h3>
-        <p>Try a different name, phone number or city.</p>
+        <p>Try a different name, phone number, city or job.</p>
         <button class="btn btn-ghost" type="button" data-clear-search>Clear search</button>
       </div>`;
     }
     return `<div class="empty">
       ${UI().icon('people', 38)}
       <h3>Your circle starts here</h3>
-      <p>Add the people you care about — phone numbers, addresses, birthdays — then link them as family.</p>
+      <p>Add the people you care about — phone numbers, addresses, birthdays — then link them as family or friends.</p>
       <button class="btn btn-primary" type="button" data-add-first>${UI().icon('plus', 18)} Add the first person</button>
       <button class="link-btn" type="button" data-sample>Or explore a sample family first</button>
     </div>`;
   }
 
-  // delegated for empty state buttons
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-clear-search]')) { listState.q = ''; Kin.rerender(); }
     if (e.target.closest('[data-add-first]')) openContactForm(null);
@@ -136,17 +169,25 @@
       root.innerHTML = `<div class="empty">${UI().icon('info', 34)}<h3>This person is gone</h3><p>They may have been deleted.</p></div>`;
       return;
     }
+    if (personState.lastId !== id) {
+      personState.lastId = id;
+      personState.tab = 'about';
+      personState.showHealth = false;
+    }
 
-    const s = Kin.state();
     const parents = Kin.parentsOf(id);
     const children = Kin.childrenOf(id);
     const partners = Kin.partnersOf(id);
     const siblings = Kin.siblingsOf(id);
+    const friends = Kin.friendsOf(id);
     const birth = Kin.nextBirthday(c.birthday);
     const seenDays = Kin.daysSinceSeen(id);
-    const moments = Kin.eventsFor(id).slice(0, 4);
+    const events = Kin.eventsFor(id);
     const primaryPhone = (c.phones || []).find((p) => p.number);
     const digits = primaryPhone ? primaryPhone.number.replace(/[^\d]/g, '') : '';
+    const addr = UI().addressText(c.address);
+    const jobs = sortedCareer(c);
+    const current = Kin.currentJob(c);
 
     Kin.setHeader({
       title: Kin.displayName(c),
@@ -172,12 +213,10 @@
         <span class="row-main"><span class="row-title">${UI().esc(e)}</span><span class="row-sub">email</span></span>
       </a>`).join('');
 
-    const addr = UI().addressText(c.address);
-
-    const relGroup = (label, people, type, dir) => `
+    const relGroup = (label, people, type, opts2) => `
       <div class="rel-group">
         <div class="rel-head"><span>${label}</span>
-          <button class="icon-btn sm" type="button" data-add-rel="${type}" data-dir="${dir}" aria-label="Add ${label.toLowerCase()}">${UI().icon('plus', 16)}</button>
+          ${opts2 && opts2.noAdd ? '' : `<button class="icon-btn sm" type="button" data-add-rel="${type}" aria-label="Add ${label.toLowerCase()}">${UI().icon('plus', 16)}</button>`}
         </div>
         <div class="chips">
           ${people.length ? people.map((p) => `
@@ -187,41 +226,12 @@
         </div>
       </div>`;
 
-    const relRows = s.relationships
-      .filter((r) => r.a === id || r.b === id)
-      .map((r) => {
-        const otherId = r.a === id ? r.b : r.a;
-        const other = Kin.getContact(otherId);
-        if (!other) return '';
-        let text;
-        if (r.type === 'parent') text = r.a === id ? `Parent of ${Kin.displayName(other)}` : `Child of ${Kin.displayName(other)}`;
-        else if (r.type === 'partner') text = `Partner of ${Kin.displayName(other)}`;
-        else text = `Sibling of ${Kin.displayName(other)}`;
-        return `<div class="rel-row"><span>${UI().esc(text)}</span>
-          <button class="icon-btn sm" type="button" data-del-rel="${r.id}" aria-label="Remove link">${UI().icon('x', 15)}</button></div>`;
-      }).join('');
+    const friendChips = friends.length ? friends.map((p) => `
+      <a class="chip chip-person chip-friend" href="#/person/${encodeURIComponent(p.id)}">
+        ${UI().avatar(p, 22)}<span>${UI().esc(Kin.displayName(p))}</span>
+      </a>`).join('') : '<span class="chips-empty">No friendships linked</span>';
 
-    root.innerHTML = `
-      <div class="hero">
-        ${UI().avatar(c, 84)}
-        <div class="hero-text">
-          <h2>${UI().esc(Kin.displayName(c))}</h2>
-          ${c.nickname ? `<p class="muted">“${UI().esc(c.nickname)}”</p>` : ''}
-          <div class="chips">
-            ${c.birthday ? `<span class="chip chip-accent">${UI().icon('cake', 14)}<span>${UI().esc(UI().birthdayText(c.birthday))}${birth ? ` · ${birth.age != null ? `turns ${birth.age} ` : ''}${UI().daysText(birth.days)}` : ''}</span></span>` : ''}
-            <span class="chip ${seenDays === null || seenDays > 120 ? 'chip-warm' : ''}">${UI().icon('clock', 14)}<span>${seenDays === null ? 'Not seen yet' : 'Seen ' + UI().relDays(seenDays)}</span></span>
-            ${(c.tags || []).map((t) => `<span class="chip">${UI().esc(t)}</span>`).join('')}
-          </div>
-        </div>
-      </div>
-
-      <div class="action-row">
-        ${primaryPhone ? `<a class="action-btn" href="tel:${UI().esc(primaryPhone.number.replace(/[^\d+]/g, ''))}">${UI().icon('phone', 20)}<span>Call</span></a>` : ''}
-        ${primaryPhone ? `<a class="action-btn" href="sms:${UI().esc(primaryPhone.number.replace(/[^\d+]/g, ''))}">${UI().icon('chat', 20)}<span>Message</span></a>` : ''}
-        <button class="action-btn action-btn-accent" type="button" data-log-visit>${UI().icon('home', 20)}<span>Visit</span></button>
-        ${addr ? `<a class="action-btn" href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">${UI().icon('pin', 20)}<span>Map</span></a>` : ''}
-      </div>
-
+    const aboutPanel = `
       <section class="card">
         <h3 class="card-title">Reach them</h3>
         ${phoneLinks}
@@ -239,62 +249,173 @@
       </section>
 
       <section class="card">
-        <div class="section-head"><h3>Moments</h3><button class="link-btn" type="button" data-log-visit>Log one</button></div>
-        ${moments.length
-          ? moments.map((e) => Kin.moments.momentRow(e)).join('') + `<a class="link-btn block" href="#/moments">All moments ${UI().icon('chevron', 14)}</a>`
-          : `<p class="muted small pad">No visits or trips logged with ${UI().esc(c.first || Kin.displayName(c))} yet.</p>`}
+        <div class="section-head"><h3>Work</h3><button class="link-btn" type="button" data-add-job>Add a job</button></div>
+        ${jobs.length ? jobs.map(jobRow).join('') : `<p class="muted small pad">No job history recorded yet.</p>`}
+      </section>
+
+      ${(c.school && (c.school.name || c.school.grade || c.school.class)) ? `<section class="card">
+        <h3 class="card-title">School</h3>
+        <div class="kv"><span>School</span><span>${UI().esc(c.school.name || '—')}</span></div>
+        ${c.school.grade ? `<div class="kv"><span>Class year</span><span>${UI().esc(c.school.grade)}</span></div>` : ''}
+        ${c.school.class ? `<div class="kv"><span>Class / section</span><span>${UI().esc(c.school.class)}</span></div>` : ''}
+        ${c.school.note ? `<p class="muted small pad" style="padding-top:8px">${UI().esc(c.school.note)}</p>` : ''}
+      </section>` : ''}
+
+      ${(c.abilities && c.abilities.length) ? `<section class="card">
+        <h3 class="card-title">${UI().icon('sparkle', 15)} Good at</h3>
+        <div class="chips" style="padding:0 16px 14px">${c.abilities.map((a) => `<span class="chip chip-ability">${UI().esc(a)}</span>`).join('')}</div>
+      </section>` : ''}
+
+      ${(c.health && (c.health.conditions.length || c.health.allergies.length || c.health.notes)) ? `
+        <section class="card">
+          <div class="section-head"><h3>${UI().icon('pulse', 15)} Health</h3>
+            <button class="link-btn" type="button" data-toggle-health>${personState.showHealth ? 'Hide' : 'Show'}</button></div>
+          ${personState.showHealth ? `
+            <div class="pad">
+              ${c.health.conditions.length ? `<div class="chip-line"><span class="chip-label">Conditions</span>${c.health.conditions.map((x) => `<span class="chip">${UI().esc(x)}</span>`).join('')}</div>` : ''}
+              ${c.health.allergies.length ? `<div class="chip-line"><span class="chip-label">Allergies</span>${c.health.allergies.map((x) => `<span class="chip chip-warm">${UI().esc(x)}</span>`).join('')}</div>` : ''}
+              ${c.health.notes ? `<p class="muted small" style="margin-top:6px">${UI().esc(c.health.notes)}</p>` : ''}
+              <p class="privacy-note">${UI().icon('info', 13)} Only on this device. Hidden by default.</p>
+            </div>`
+            : `<p class="muted small pad">Health details are hidden. Tap Show to reveal.</p>`}
+        </section>` : ''}
+
+      ${c.notes ? `<section class="card"><h3 class="card-title">Notes</h3><p class="notes">${UI().esc(c.notes)}</p></section>` : ''}
+    `;
+
+    const familyPanel = `
+      <section class="card">
+        <h3 class="card-title">Family</h3>
+        ${relGroup('Parents', parents, 'parent')}
+        ${relGroup('Partners', partners, 'partner')}
+        ${relGroup('Siblings', siblings, 'sibling')}
+        ${relGroup('Children', children, 'child')}
+        <button class="link-btn block" type="button" data-see-tree>See ${UI().esc(c.first || 'them')} in the family tree →</button>
       </section>
 
       <section class="card">
-        <h3 class="card-title">Family</h3>
-        ${relGroup('Parents', parents, 'parent', 'in')}
-        ${relGroup('Partners', partners, 'partner', 'in')}
-        ${relGroup('Siblings', siblings, 'sibling', 'in')}
-        ${relGroup('Children', children, 'child', 'out')}
-        <button class="link-btn block" type="button" data-see-tree>See ${UI().esc(c.first || 'their')} in the family tree →</button>
+        <div class="section-head"><h3>Friends</h3><button class="link-btn" type="button" data-add-rel="friend">Add a friend</button></div>
+        <div class="chips" style="padding:0 16px 14px">${friendChips}</div>
       </section>
+    `;
 
-      ${c.notes ? `<section class="card"><h3 class="card-title">Notes</h3><p class="notes">${UI().esc(c.notes)}</p></section>` : ''}
+    const historyPanel = `
+      <div class="log-row">
+        <button class="log-btn" type="button" data-log="call">${UI().icon('call', 20)}<span>Call</span></button>
+        <button class="log-btn" type="button" data-log="message">${UI().icon('chat', 20)}<span>Message</span></button>
+        <button class="log-btn" type="button" data-log="social">${UI().icon('at', 20)}<span>Social</span></button>
+        <button class="log-btn" type="button" data-visit>${UI().icon('home', 20)}<span>Visit</span></button>
+      </div>
+      ${events.length ? monthTimeline(events) : `<div class="empty compact">${UI().icon('clock', 28)}<h3>No history yet</h3><p>Calls, messages, visits and trips will appear here.</p></div>`}
+    `;
 
-      ${relRows ? `<section class="card card-plain"><h3 class="card-title">Linked people</h3>${relRows}</section>` : ''}
+    const panel = personState.tab === 'family' ? familyPanel : personState.tab === 'history' ? historyPanel : aboutPanel;
+
+    root.innerHTML = `
+      <div class="hero">
+        ${UI().avatar(c, 84)}
+        <div class="hero-text">
+          <h2>${UI().esc(Kin.displayName(c))}</h2>
+          ${c.nickname ? `<p class="muted">“${UI().esc(c.nickname)}”</p>` : ''}
+          ${current ? `<p class="muted small hero-role">${UI().esc([current.title, current.employer].filter(Boolean).join(' · '))}</p>`
+            : (c.school && c.school.name ? `<p class="muted small hero-role">${UI().esc([c.school.name, c.school.grade, c.school.class].filter(Boolean).join(' · '))}</p>` : '')}
+          <div class="chips">
+            ${c.birthday ? `<span class="chip chip-accent">${UI().icon('cake', 14)}<span>${UI().esc(UI().birthdayText(c.birthday))}${birth ? ` · ${birth.age != null ? `turns ${birth.age} ` : ''}${UI().daysText(birth.days)}` : ''}</span></span>` : ''}
+            <span class="chip ${seenDays === null || seenDays > 120 ? 'chip-warm' : ''}">${UI().icon('clock', 14)}<span>${seenDays === null ? 'No contact yet' : 'In touch ' + UI().relDays(seenDays)}</span></span>
+            ${(c.tags || []).map((t) => `<span class="chip">${UI().esc(t)}</span>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="action-row">
+        ${primaryPhone ? `<a class="action-btn" href="tel:${UI().esc(primaryPhone.number.replace(/[^\d+]/g, ''))}">${UI().icon('phone', 20)}<span>Call</span></a>` : ''}
+        ${primaryPhone ? `<a class="action-btn" href="sms:${UI().esc(primaryPhone.number.replace(/[^\d+]/g, ''))}">${UI().icon('chat', 20)}<span>Message</span></a>` : ''}
+        <button class="action-btn" type="button" data-log="call">${UI().icon('clock', 20)}<span>Log</span></button>
+        <button class="action-btn action-btn-accent" type="button" data-visit>${UI().icon('home', 20)}<span>Visit</span></button>
+        ${addr ? `<a class="action-btn" href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">${UI().icon('pin', 20)}<span>Map</span></a>` : ''}
+      </div>
+
+      <div class="seg person-tabs">
+        <button class="seg-btn ${personState.tab === 'about' ? 'active' : ''}" type="button" data-tab="about">About</button>
+        <button class="seg-btn ${personState.tab === 'family' ? 'active' : ''}" type="button" data-tab="family">Family</button>
+        <button class="seg-btn ${personState.tab === 'history' ? 'active' : ''}" type="button" data-tab="history">History</button>
+      </div>
+
+      <div class="person-panel">${panel}</div>
 
       <div class="danger-zone">
         <button class="btn btn-ghost btn-danger-text" type="button" data-delete>${UI().icon('trash', 18)} Delete person</button>
       </div>
     `;
 
+    /* --- bindings --- */
+    root.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      personState.tab = b.getAttribute('data-tab');
+      Kin.rerender();
+    }));
+
     root.querySelectorAll('[data-add-rel]').forEach((btn) => {
-      btn.addEventListener('click', () => addRelationFlow(c, btn.getAttribute('data-add-rel'), btn.getAttribute('data-dir')));
+      btn.addEventListener('click', () => addRelationFlow(c, btn.getAttribute('data-add-rel')));
     });
     root.querySelectorAll('[data-del-rel]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const ok = await UI().confirm({ title: 'Remove this link?', message: 'The people stay in your contacts — only the family connection is removed.', confirmText: 'Remove link', danger: true });
+        const ok = await UI().confirm({ title: 'Remove this link?', message: 'The people stay in your contacts — only the connection is removed.', confirmText: 'Remove link', danger: true });
         if (ok) Kin.removeRelationship(btn.getAttribute('data-del-rel'));
       });
     });
+    root.querySelectorAll('[data-log]').forEach((b) => b.addEventListener('click', () => {
+      Kin.moments.openLog(c, b.getAttribute('data-log'));
+    }));
+    root.querySelectorAll('[data-visit]').forEach((b) => b.addEventListener('click', () => Kin.moments.logVisit(c)));
+    root.querySelectorAll('[data-add-job]').forEach((b) => b.addEventListener('click', () => openJobForm(c, null)));
+    root.querySelectorAll('[data-edit-job]').forEach((b) => b.addEventListener('click', () => {
+      const job = (c.career || []).find((j) => j.id === b.getAttribute('data-edit-job'));
+      if (job) openJobForm(c, job);
+    }));
+    const healthBtn = root.querySelector('[data-toggle-health]');
+    if (healthBtn) healthBtn.addEventListener('click', () => { personState.showHealth = !personState.showHealth; Kin.rerender(); });
+
     const del = root.querySelector('[data-delete]');
     if (del) del.addEventListener('click', async () => {
-      const ok = await UI().confirm({ title: `Delete ${Kin.displayName(c)}?`, message: 'This removes the person and all their family links from this device. It cannot be undone.', confirmText: 'Delete', danger: true });
+      const ok = await UI().confirm({ title: `Delete ${Kin.displayName(c)}?`, message: 'This removes the person, their links and history from this device. It cannot be undone.', confirmText: 'Delete', danger: true });
       if (ok) { Kin.deleteContact(c.id); location.hash = '#/people'; }
     });
     const editBtn = root.querySelector('[data-edit]');
     if (editBtn) editBtn.addEventListener('click', () => openContactForm(c));
-    root.querySelectorAll('[data-log-visit]').forEach((b) => {
-      b.addEventListener('click', () => Kin.moments.logVisit(c));
-    });
     const treeBtn = root.querySelector('[data-see-tree]');
     if (treeBtn) treeBtn.addEventListener('click', () => {
       Kin.treeFocus = c.id;
       location.hash = '#/tree';
     });
+    if (personState.tab === 'history') {
+      root.querySelectorAll('.moment-row').forEach((row) => {
+        // rows are links; nothing to bind
+      });
+    }
   };
 
-  async function addRelationFlow(c, kind, dir) {
+  function monthTimeline(events) {
+    const groups = new Map();
+    events.forEach((e) => {
+      const d = Kin.parseYMD(e.date);
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      if (!groups.has(key)) groups.set(key, { d, items: [] });
+      groups.get(key).items.push(e);
+    });
+    return Array.from(groups.values()).map((g) => `
+      <div class="list-letter">${UI().MONTHS[g.d.getMonth()]} ${g.d.getFullYear()}</div>
+      <div class="list">${g.items.map((e) => Kin.moments.momentRow(e)).join('')}</div>`).join('');
+  }
+
+  /* ---------------------------------------------------------- relations */
+
+  async function addRelationFlow(c, kind) {
     const map = {
-      parent: { label: 'Who is a parent?', make: (picked) => ['parent', picked, c.id] },
-      child: { label: 'Who is the child?', make: (picked) => ['parent', c.id, picked] },
-      partner: { label: 'Who is the partner?', make: (picked) => ['partner', c.id, picked] },
-      sibling: { label: 'Who is the sibling?', make: (picked) => ['sibling', c.id, picked] }
+      parent: { label: 'Who is a parent?', make: (p) => ['parent', p, c.id] },
+      child: { label: 'Who is the child?', make: (p) => ['parent', c.id, p] },
+      partner: { label: 'Who is the partner?', make: (p) => ['partner', c.id, p] },
+      sibling: { label: 'Who is the sibling?', make: (p) => ['sibling', c.id, p] },
+      friend: { label: 'Who is a friend?', make: (p) => ['friend', c.id, p] }
     };
     const cfg = map[kind];
     if (!cfg) return;
@@ -310,19 +431,24 @@
     const [type, a, b] = cfg.make(personId);
     const res = Kin.addRelationship(type, a, b);
     if (res.error) UI().toast(res.error, { error: true });
-    else UI().toast('Family link added');
+    else UI().toast(kind === 'friend' ? 'Friendship added' : 'Family link added');
   }
 
   async function chooseRelation(c) {
-    const sheet = UI().sheet({
-      title: 'Add a family link',
+    UI().sheet({
+      title: 'Add a link',
       subtitle: `Link someone to ${Kin.displayName(c)}`,
       body: `
         <div class="choice-list">
-          <button class="row row-btn" type="button" data-kind="parent"><span class="row-icon">${UI().icon('tree', 20)}</span><span class="row-main"><span class="row-title">Parent</span><span class="row-sub">Someone who is ${UI().esc(c.first || 'their')}'s parent</span></span></button>
-          <button class="row row-btn" type="button" data-kind="partner"><span class="row-icon">${UI().icon('people', 20)}</span><span class="row-main"><span class="row-title">Partner</span><span class="row-sub">Spouse or partner</span></span></button>
-          <button class="row row-btn" type="button" data-kind="sibling"><span class="row-icon">${UI().icon('people', 20)}</span><span class="row-main"><span class="row-title">Sibling</span><span class="row-sub">Brother or sister</span></span></button>
-          <button class="row row-btn" type="button" data-kind="child"><span class="row-icon">${UI().icon('people', 20)}</span><span class="row-main"><span class="row-title">Child</span><span class="row-sub">Son or daughter</span></span></button>
+          ${[['parent', 'tree', 'Parent', `Someone who is ${c.first || 'their'}'s parent`],
+             ['partner', 'heart', 'Partner', 'Spouse or partner'],
+             ['sibling', 'people', 'Sibling', 'Brother or sister'],
+             ['child', 'people', 'Child', 'Son or daughter'],
+             ['friend', 'sparkle', 'Friend', 'A friendship, not family']].map(([kind, icon, label, sub]) => `
+            <button class="row row-btn" type="button" data-kind="${kind}">
+              <span class="row-icon">${UI().icon(icon, 20)}</span>
+              <span class="row-main"><span class="row-title">${label}</span><span class="row-sub">${UI().esc(sub)}</span></span>
+            </button>`).join('')}
         </div>`,
       onMount(el, close) {
         el.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
@@ -332,7 +458,65 @@
         }));
       }
     });
-    return sheet;
+  }
+
+  /* --------------------------------------------------------------- jobs */
+
+  function openJobForm(contact, job) {
+    const isNew = !job;
+    const j = job || { title: '', employer: '', from: '', to: '', current: false };
+    UI().sheet({
+      title: isNew ? 'Add a job' : 'Edit job',
+      subtitle: Kin.displayName(contact),
+      body: `
+        <form class="form" id="job-form" autocomplete="off">
+          <label class="field"><span>Job title</span><input name="title" type="text" value="${UI().esc(j.title)}" placeholder="e.g. Nurse, Teacher, Driver" /></label>
+          <label class="field"><span>Employer</span><input name="employer" type="text" value="${UI().esc(j.employer)}" placeholder="e.g. City Hospital" /></label>
+          <div class="field-grid">
+            <label class="field"><span>From</span><input name="from" type="month" value="${UI().esc(j.from)}" /></label>
+            <label class="field"><span>To</span><input name="to" type="month" value="${UI().esc(j.to)}" ${j.current ? 'disabled' : ''} /></label>
+          </div>
+          <label class="switch-row">
+            <input type="checkbox" name="current" ${j.current ? 'checked' : ''} />
+            <span>This is their current job</span>
+          </label>
+        </form>`,
+      footer: `${!isNew ? `<button class="btn btn-ghost btn-danger-text" type="button" data-remove>Delete</button>` : ''}
+               <button class="btn btn-primary" type="button" data-save>${UI().icon('check', 18)} Save</button>`,
+      onMount(el, close) {
+        const form = el.querySelector('#job-form');
+        const to = form.querySelector('[name="to"]');
+        form.querySelector('[name="current"]').addEventListener('change', (e) => {
+          to.disabled = e.target.checked;
+          if (e.target.checked) to.value = '';
+        });
+        el.querySelector('[data-save]').addEventListener('click', () => {
+          const get = (n) => (form.querySelector(`[name="${n}"]`) || {}).value || '';
+          const entry = {
+            id: j.id || Kin.uid('j'),
+            title: get('title').trim(),
+            employer: get('employer').trim(),
+            from: get('from'),
+            to: form.querySelector('[name="current"]').checked ? '' : get('to'),
+            current: form.querySelector('[name="current"]').checked
+          };
+          if (!entry.title && !entry.employer) { UI().toast('Add a job title or employer', { error: true }); return; }
+          let career = (contact.career || []).slice();
+          if (entry.current) career = career.map((x) => ({ ...x, current: false }));
+          if (isNew) career.push(entry);
+          else career = career.map((x) => x.id === entry.id ? entry : x);
+          Kin.updateContact(contact.id, { career });
+          close();
+          UI().toast(isNew ? 'Job added' : 'Job updated');
+        });
+        const rm = el.querySelector('[data-remove]');
+        if (rm) rm.addEventListener('click', () => {
+          Kin.updateContact(contact.id, { career: (contact.career || []).filter((x) => x.id !== j.id) });
+          close();
+          UI().toast('Job removed');
+        });
+      }
+    });
   }
 
   /* --------------------------------------------------------- person form */
@@ -344,10 +528,12 @@
       const c = contact || {};
       const phones = (c.phones && c.phones.length ? c.phones : [{ label: 'mobile', number: '' }])
         .map((p) => ({ label: p.label || 'mobile', number: p.number || '' }));
+      const school = c.school || { name: '', grade: '', class: '', note: '' };
+      const health = c.health || { conditions: [], allergies: [], notes: '' };
       let photo = c.photo || '';
       let settled = false;
 
-      const phoneRow = (p, i) => `
+      const phoneRow = (p) => `
         <div class="phone-row" data-phone-row>
           <select name="p-label" aria-label="Phone type">
             ${['mobile', 'home', 'work', 'other'].map((l) => `<option value="${l}" ${p.label === l ? 'selected' : ''}>${l}</option>`).join('')}
@@ -399,6 +585,26 @@
           <label class="field"><span>Tags</span><input name="tags" type="text" value="${UI().esc((c.tags || []).join(', '))}" placeholder="cousin, neighbor, work" />
             <small class="hint">Separate with commas.</small></label>
 
+          <label class="field"><span>Good at / strengths</span><input name="abilities" type="text" value="${UI().esc((c.abilities || []).join(', '))}" placeholder="cooking, patient, speaks Spanish" />
+            <small class="hint">Positive things worth remembering about this person.</small></label>
+
+          <details class="form-more" ${(school.name || school.grade) ? 'open' : ''}>
+            <summary>${UI().icon('school', 16)} School <span class="muted small">(children)</span></summary>
+            <div class="field-grid">
+              <label class="field"><span>School name</span><input name="school-name" type="text" value="${UI().esc(school.name)}" placeholder="e.g. Riverside Primary" /></label>
+              <label class="field"><span>Class year / grade</span><input name="school-grade" type="text" value="${UI().esc(school.grade)}" placeholder="e.g. Grade 4" /></label>
+            </div>
+            <label class="field"><span>Class / section</span><input name="school-class" type="text" value="${UI().esc(school.class)}" placeholder="e.g. 4B" /></label>
+          </details>
+
+          <details class="form-more">
+            <summary>${UI().icon('pulse', 16)} Health <span class="muted small">(optional, stays on this device)</span></summary>
+            <label class="field"><span>Conditions</span><input name="health-conditions" type="text" value="${UI().esc((health.conditions || []).join(', '))}" placeholder="diabetes, asthma" /></label>
+            <label class="field"><span>Allergies</span><input name="health-allergies" type="text" value="${UI().esc((health.allergies || []).join(', '))}" placeholder="peanuts, penicillin" /></label>
+            <label class="field"><span>Notes</span><textarea name="health-notes" rows="2" placeholder="Medication, emergency contact, anything useful in an emergency">${UI().esc(health.notes || '')}</textarea></label>
+            <p class="privacy-note">${UI().icon('info', 13)} Hidden by default on the person page.</p>
+          </details>
+
           <label class="field"><span>Notes</span><textarea name="notes" rows="3" placeholder="Anything worth remembering — how you met, what they like, kids' names…">${UI().esc(c.notes || '')}</textarea></label>
         </form>`;
 
@@ -426,8 +632,7 @@
                 el.querySelector('.photo-actions').appendChild(rm);
                 rm.addEventListener('click', () => { photo = ''; el.querySelector('#photo-preview').innerHTML = ''; rm.remove(); });
               }
-              const btn = el.querySelector('#photo-btn');
-              btn.innerHTML = `${UI().icon('camera', 16)} Change photo`;
+              el.querySelector('#photo-btn').innerHTML = `${UI().icon('camera', 16)} Change photo`;
             } catch (e) { UI().toast(e.message, { error: true }); }
           });
           const photoRemove = el.querySelector('#photo-remove');
@@ -439,7 +644,7 @@
 
           el.querySelector('#add-phone').addEventListener('click', () => {
             const wrap = document.createElement('div');
-            wrap.innerHTML = phoneRow({ label: 'mobile', number: '' }, 0);
+            wrap.innerHTML = phoneRow({ label: 'mobile', number: '' });
             el.querySelector('#phone-list').appendChild(wrap.firstElementChild);
           });
           el.querySelector('#phone-list').addEventListener('click', (ev) => {
@@ -487,6 +692,18 @@
               },
               birthday,
               tags: get('tags').split(',').map((t) => t.trim()).filter(Boolean),
+              abilities: get('abilities').split(',').map((t) => t.trim()).filter(Boolean),
+              school: {
+                name: get('school-name').trim(),
+                grade: get('school-grade').trim(),
+                class: get('school-class').trim(),
+                note: (c.school && c.school.note) || ''
+              },
+              health: {
+                conditions: get('health-conditions').split(',').map((t) => t.trim()).filter(Boolean),
+                allergies: get('health-allergies').split(',').map((t) => t.trim()).filter(Boolean),
+                notes: get('health-notes').trim()
+              },
               notes: get('notes').trim(),
               photo
             };

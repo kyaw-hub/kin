@@ -7,7 +7,8 @@
   Kin.views.settings = function (root) {
     const s = Kin.state();
     const me = s.settings.meId ? Kin.getContact(s.settings.meId) : null;
-    const counts = `${s.contacts.length} people · ${s.relationships.length} links · ${s.events.length} moments`;
+    const jobs = s.contacts.reduce((n, c) => n + ((c.career || []).length), 0);
+    const counts = `${s.contacts.length} people · ${s.relationships.length} links · ${jobs} jobs · ${s.events.length} moments`;
     const installed = global.matchMedia && global.matchMedia('(display-mode: standalone)').matches;
 
     Kin.setHeader({ title: 'Settings', subtitle: 'Private by design', back: true });
@@ -67,12 +68,12 @@
             ${[30, 60, 90, 180].map((d) => `<option value="${d}" ${String(s.settings.catchUpDays) === String(d) ? 'selected' : ''}>${d} days</option>`).join('')}
           </select>
         </div>
-        <p class="muted small pad">Kin counts a visit, trip or event with someone as seeing them. People past this window appear in “Time to catch up”.</p>
+        <p class="muted small pad">Kin counts a visit, trip, event, call, message or social catch-up as being in touch. People past this window appear in “Time to catch up”.</p>
       </section>
 
       <section class="card">
         <h3 class="card-title">Backup</h3>
-        <p class="muted small">Everything lives on this device only. Export a backup file now and then, or before switching phones.</p>
+        <p class="muted small">Everything lives on this device only — including health notes and contact history. Export a backup file now and then, or before switching phones.</p>
         <div class="stack">
           <button class="btn btn-ghost" type="button" data-export-json>${UI().icon('download', 18)} Export backup (.json)</button>
           <button class="btn btn-ghost" type="button" data-import-json>${UI().icon('upload', 18)} Restore from backup</button>
@@ -102,7 +103,7 @@
 
       <section class="card card-plain">
         <h3 class="card-title">About</h3>
-        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, family links, birthdays and the moments you've shared. No account, no servers, no tracking. Version 2.0.</p>
+        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, birthdays, moments and contact history. No account, no servers, no tracking. Version 3.0.</p>
       </section>
 
       <div class="danger-zone">
