@@ -24,7 +24,14 @@
     check: '<path d="M20 6 9 17l-5-5"/>',
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
-    star: '<path d="m12 3 2.7 5.7 6.3.9-4.6 4.4 1.1 6.2-5.5-3-5.5 3 1.1-6.2L3 9.6l6.3-.9z"/>'
+    star: '<path d="m12 3 2.7 5.7 6.3.9-4.6 4.4 1.1 6.2-5.5-3-5.5 3 1.1-6.2L3 9.6l6.3-.9z"/>',
+    home: '<path d="M3 10.4 12 3l9 7.4"/><path d="M5.5 9.2V21h13V9.2"/><path d="M9.5 21v-6h5v6"/>',
+    plane: '<path d="M17.8 19.2 16 11l3.5-3.5a2.1 2.1 0 0 0-3-3L13 8 4.8 6.2a1 1 0 0 0-1 1.7L9 12l-2 3H4l-1 2 4 1 1 4 2-1v-3l3-2 4.1 5.2a1 1 0 0 0 1.7-1z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 1.8"/>',
+    heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1L12 21l7.7-7.6 1.1-1a5.5 5.5 0 0 0 0-7.8z"/>',
+    chat: '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.9-4.6A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/>',
+    arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/>'
   };
 
   function esc(s) {
@@ -220,6 +227,66 @@
     });
   }
 
+  /* ------------------------------------------------------------ multi pick */
+
+  function multiPicker(opts) {
+    opts = opts || {};
+    return new Promise((resolve) => {
+      let finished = false;
+      const selected = new Set(opts.selected || []);
+      const contacts = Kin.contacts()
+        .sort((a, b) => Kin.sortKey(a).localeCompare(Kin.sortKey(b)));
+
+      const rowsFor = (list) => list.length ? list.map((c) => `
+        <button class="row row-btn pick-row${selected.has(c.id) ? ' selected' : ''}" type="button" data-toggle="${esc(c.id)}">
+          ${avatar(c, 40)}
+          <span class="row-main"><span class="row-title">${esc(Kin.displayName(c))}</span></span>
+          <span class="pick-check">${icon('check', 16)}</span>
+        </button>`).join('') : '<p class="empty-inline">No one matches.</p>';
+
+      const s = sheet({
+        title: opts.title || 'Who was there?',
+        subtitle: opts.subtitle || 'Tap people to include them',
+        full: true,
+        body: `
+          <div class="searchbar">
+            ${icon('search', 18)}
+            <input type="search" placeholder="Search people" id="multi-search" autocomplete="off" />
+          </div>
+          <div class="list" id="multi-list">${rowsFor(contacts)}</div>`,
+        footer: `<button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
+                 <button class="btn btn-primary" type="button" data-done><span id="multi-count">${selected.size}</span> selected</button>`,
+        onMount(el, close) {
+          const list = el.querySelector('#multi-list');
+          const count = el.querySelector('#multi-count');
+          const update = () => { count.textContent = selected.size; };
+
+          el.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-toggle]');
+            if (!btn) return;
+            const id = btn.getAttribute('data-toggle');
+            if (selected.has(id)) selected.delete(id); else selected.add(id);
+            btn.classList.toggle('selected', selected.has(id));
+            update();
+          });
+
+          el.querySelector('#multi-search').addEventListener('input', (e) => {
+            const q = e.target.value;
+            list.innerHTML = rowsFor(contacts.filter((c) => Kin.matchContact(c, q)));
+          });
+          el.querySelector('[data-cancel]').addEventListener('click', () => close());
+          el.querySelector('[data-done]').addEventListener('click', () => {
+            finished = true;
+            resolve(Array.from(selected));
+            close();
+          });
+        },
+        onClose() { if (!finished) { finished = true; resolve(null); } }
+      });
+      return s;
+    });
+  }
+
   /* ----------------------------------------------------------- formatting */
 
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -250,6 +317,41 @@
 
   function dateText(d) {
     return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+  }
+
+  function ymdText(s, opts) {
+    const d = Kin.parseYMD(s);
+    if (!d) return '';
+    const showYear = d.getFullYear() !== new Date().getFullYear();
+    return `${d.getDate()} ${(opts && opts.short ? MONTHS_SHORT : MONTHS)[d.getMonth()]}${showYear ? ' ' + d.getFullYear() : ''}`;
+  }
+
+  function rangeText(startYMD, endYMD) {
+    const a = Kin.parseYMD(startYMD);
+    const b = Kin.parseYMD(endYMD);
+    if (!b) return ymdText(startYMD);
+    if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) {
+      return `${a.getDate()}–${b.getDate()} ${MONTHS_SHORT[b.getMonth()]}${b.getFullYear() !== new Date().getFullYear() ? ' ' + b.getFullYear() : ''}`;
+    }
+    return `${ymdText(startYMD, { short: true })} – ${ymdText(endYMD, { short: true })}`;
+  }
+
+  function relDays(n) {
+    if (n === 0) return 'today';
+    if (n === 1) return 'yesterday';
+    if (n === -1) return 'tomorrow';
+    if (n < 0) return `in ${Math.abs(n)} days`;
+    if (n < 14) return `${n} days ago`;
+    if (n < 60) {
+      const w = Math.round(n / 7);
+      return w === 1 ? '1 week ago' : `${w} weeks ago`;
+    }
+    if (n < 365) {
+      const m = Math.round(n / 30);
+      return m === 1 ? '1 month ago' : `${m} months ago`;
+    }
+    const y = Math.round(n / 365);
+    return y === 1 ? '1 year ago' : `${y} years ago`;
   }
 
   function addressText(a) {
@@ -300,8 +402,9 @@
   global.Kin = global.Kin || {};
   global.Kin.UI = {
     esc, icon, avatar, initials, colorFor,
-    toast, sheet, confirm: confirmDialog, personPicker,
+    toast, sheet, confirm: confirmDialog, personPicker, multiPicker,
     birthdayText, birthdayInputValue, daysText, dateText, addressText,
+    ymdText, rangeText, relDays,
     downloadFile, downloadTextFile, readImage,
     MONTHS, MONTHS_SHORT
   };

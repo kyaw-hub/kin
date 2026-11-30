@@ -46,7 +46,7 @@
     const windowDays = Number(Kin.getSettings().reminderDays) || 30;
     const sorted = withBirthday.slice().sort((a, b) => a.birth.days - b.birth.days);
     const soon = sorted.filter((x) => x.birth.days <= windowDays);
-    const thisMonth = sorted.filter((x) => x.birth.date.getMonth() === todayMonth);
+    const thisMonth = sorted.filter((x) => x.birth.date.getMonth() === todayMonth && x.birth.days <= 31);
 
     let html = '';
 

@@ -5,7 +5,7 @@
   const IDB_NAME = 'kin-db';
   const IDB_STORE = 'kv';
   const LS_KEY = 'kin-state-v1';
-  const SCHEMA = 1;
+  const SCHEMA = 2;
 
   let state = null;
   let storage = 'idb';            // idb | local | memory
@@ -40,10 +40,36 @@
       schema: SCHEMA,
       contacts: [],
       relationships: [],
-      settings: { theme: 'system', reminderDays: 14, meId: null, sort: 'first' },
+      events: [],
+      settings: {
+        theme: 'system', reminderDays: 14, meId: null, sort: 'first',
+        catchUpDays: 60, showCatchUp: true
+      },
       updatedAt: Date.now()
     };
   }
+
+  /* ------------------------------------------------------------ date utils */
+
+  function parseYMD(s) {
+    if (!s) return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s));
+    if (!m) return null;
+    return new Date(+m[1], +m[2] - 1, +m[3]);
+  }
+
+  function toYMD(d) {
+    const x = d instanceof Date ? d : new Date(d);
+    if (!x || isNaN(x)) return '';
+    return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  }
+
+  function todayYMD() { return toYMD(new Date()); }
+
+  function daysBetween(from, to) {
+    return Math.round((startOfDay(to) - startOfDay(from)) / 86400000);
+  }
+
 
   /* -------------------------------------------------------------- storage */
 
@@ -133,6 +159,7 @@
     s.schema = SCHEMA;
     s.contacts = Array.isArray(s.contacts) ? s.contacts : [];
     s.relationships = Array.isArray(s.relationships) ? s.relationships : [];
+    s.events = Array.isArray(s.events) ? s.events : [];
     s.settings = Object.assign({}, base.settings, s.settings || {});
 
     s.contacts = s.contacts.filter((c) => c && typeof c === 'object').map((c) => {
@@ -147,6 +174,7 @@
       c.birthday = normalizeBirthday(c.birthday);
       c.notes = c.notes || '';
       c.photo = c.photo || '';
+      c.lastContacted = parseYMD(c.lastContacted) ? c.lastContacted : '';
       c.createdAt = c.createdAt || Date.now();
       c.updatedAt = c.updatedAt || c.createdAt;
       return c;
@@ -157,6 +185,19 @@
       r && ids.has(r.a) && ids.has(r.b) && r.a !== r.b &&
       ['parent', 'partner', 'sibling'].includes(r.type)
     ).map((r) => ({ id: r.id || uid('r'), type: r.type, a: r.a, b: r.b, note: r.note || '', createdAt: r.createdAt || Date.now() }));
+
+    s.events = s.events.filter((e) => e && typeof e === 'object').map((e) => ({
+      id: e.id || uid('e'),
+      type: ['visit', 'trip', 'event'].includes(e.type) ? e.type : 'event',
+      title: String(e.title || '').slice(0, 120),
+      date: parseYMD(e.date) ? e.date : todayYMD(),
+      endDate: parseYMD(e.endDate) && parseYMD(e.endDate) >= parseYMD(e.date) ? e.endDate : '',
+      place: String(e.place || ''),
+      notes: String(e.notes || ''),
+      people: Array.isArray(e.people) ? e.people.filter((p) => ids.has(p)) : [],
+      createdAt: e.createdAt || Date.now(),
+      updatedAt: e.updatedAt || e.createdAt || Date.now()
+    }));
 
     if (s.settings.meId && !ids.has(s.settings.meId)) s.settings.meId = null;
     return s;
@@ -213,6 +254,7 @@
   function deleteContact(id) {
     state.contacts = state.contacts.filter((c) => c.id !== id);
     state.relationships = state.relationships.filter((r) => r.a !== id && r.b !== id);
+    state.events.forEach((e) => { e.people = e.people.filter((p) => p !== id); });
     if (state.settings.meId === id) state.settings.meId = null;
     commit();
   }
@@ -288,6 +330,112 @@
 
   function removeRelationship(id) {
     state.relationships = state.relationships.filter((r) => r.id !== id);
+    commit();
+  }
+
+  /* --------------------------------------------------------------- events */
+
+  const EVENT_TYPES = { visit: 'Visit', trip: 'Trip', event: 'Event' };
+
+  function events() {
+    return state.events.slice().sort((a, b) => {
+      const d = (parseYMD(b.date) - parseYMD(a.date));
+      if (d !== 0) return d;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+  }
+
+  function getEvent(id) { return state.events.find((e) => e.id === id) || null; }
+
+  function addEvent(data) {
+    const now = Date.now();
+    const e = {
+      id: uid('e'),
+      type: 'event',
+      title: '',
+      date: todayYMD(),
+      endDate: '',
+      place: '',
+      notes: '',
+      people: [],
+      createdAt: now,
+      updatedAt: now
+    };
+    Object.assign(e, data || {});
+    e.id = e.id || uid('e');
+    e.people = Array.isArray(e.people) ? e.people.filter((id) => getContact(id)) : [];
+    state.events.push(e);
+    commit();
+    return e;
+  }
+
+  function updateEvent(id, patch) {
+    const e = getEvent(id);
+    if (!e) return null;
+    Object.assign(e, patch, { updatedAt: Date.now() });
+    if (Array.isArray(e.people)) e.people = e.people.filter((pid) => getContact(pid));
+    if (e.endDate && parseYMD(e.endDate) < parseYMD(e.date)) e.endDate = '';
+    commit();
+    return e;
+  }
+
+  function deleteEvent(id) {
+    state.events = state.events.filter((e) => e.id !== id);
+    commit();
+  }
+
+  function eventsFor(contactId) {
+    return events().filter((e) => e.people.includes(contactId));
+  }
+
+  function upcomingEvents() {
+    const today = startOfDay(new Date());
+    return state.events
+      .filter((e) => parseYMD(e.date) && parseYMD(e.date) >= today)
+      .sort((a, b) => parseYMD(a.date) - parseYMD(b.date));
+  }
+
+  /* ------------------------------------------------------------ catch up */
+
+  function lastSeen(id) {
+    const c = getContact(id);
+    if (!c) return null;
+    let last = parseYMD(c.lastContacted);
+    state.events.forEach((e) => {
+      if (!e.people.includes(id)) return;
+      const d = parseYMD(e.endDate) || parseYMD(e.date);
+      if (!d) return;
+      const today = startOfDay(new Date());
+      if (d > today) return; // future plans do not count as seeing someone
+      if (!last || d > last) last = d;
+    });
+    return last;
+  }
+
+  function daysSinceSeen(id) {
+    const last = lastSeen(id);
+    if (!last) return null;
+    return daysBetween(last, new Date());
+  }
+
+  function catchUpList(limit) {
+    const today = new Date();
+    const threshold = Number(getSettings().catchUpDays) || 60;
+    const list = state.contacts.map((c) => {
+      const last = lastSeen(c.id);
+      // People you have just added should not be nagged about straight away.
+      const baseline = last || startOfDay(new Date(c.createdAt || Date.now()));
+      return { contact: c, last, days: daysBetween(baseline, today), never: !last };
+    }).filter((x) => x.days >= threshold)
+      .sort((a, b) => b.days - a.days);
+    return typeof limit === 'number' ? list.slice(0, limit) : list;
+  }
+
+  function markSeen(id, date) {
+    const c = getContact(id);
+    if (!c) return;
+    c.lastContacted = date || todayYMD();
+    c.updatedAt = Date.now();
     commit();
   }
 
@@ -410,6 +558,25 @@
     link('parent', james, noah);
     link('parent', tomas, leo);
     link('parent', priya, leo);
+
+    const ago = (n) => toYMD(new Date(Date.now() - n * 86400000));
+    const ahead = (n) => toYMD(new Date(Date.now() + n * 86400000));
+    const moment = (type, title, date, endDate, place, people, notes) => state.events.push({
+      id: uid('e'), type, title, date, endDate: endDate || '', place: place || '',
+      notes: notes || '', people: people.map((p) => p.id),
+      createdAt: Date.now(), updatedAt: Date.now()
+    });
+    moment('visit', 'Sunday lunch at Abuela’s', ago(9), '', 'Calle Feria 12, Sevilla', [rosa, miguel, elena, maya], 'Tortilla, lots of noise, Miguel told the same story twice.');
+    moment('trip', 'Sierra de Grazalema', ago(64), ago(58), 'Grazalema', [elena, james, maya, noah], 'Long walks, cold nights, no phone signal.');
+    moment('event', 'Noah’s birthday dinner', ago(35), '', 'Casa de Elena', [elena, james, noah, maya]);
+    moment('trip', 'Granada in winter', ahead(26), ahead(30), 'Granada', [elena, james]);
+    // People have been in the book a while, so catch-up nudges have something to show.
+    const longAgo = Date.now() - 400 * 86400000;
+    all.forEach((p) => { p.createdAt = longAgo; });
+    elena.lastContacted = ago(4);
+    rosa.lastContacted = ago(9);
+    james.lastContacted = ago(96);
+
     state.settings.meId = elena.id;
     commit();
     return { count: all.length };
@@ -534,6 +701,25 @@
     descendantsOf,
     addRelationship,
     removeRelationship,
+
+    EVENT_TYPES,
+    events,
+    getEvent,
+    addEvent,
+    updateEvent,
+    deleteEvent,
+    eventsFor,
+    upcomingEvents,
+
+    lastSeen,
+    daysSinceSeen,
+    catchUpList,
+    markSeen,
+
+    parseYMD,
+    toYMD,
+    todayYMD,
+    daysBetween,
 
     getSettings,
     setSettings,

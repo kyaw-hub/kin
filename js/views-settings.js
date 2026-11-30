@@ -7,10 +7,10 @@
   Kin.views.settings = function (root) {
     const s = Kin.state();
     const me = s.settings.meId ? Kin.getContact(s.settings.meId) : null;
-    const counts = `${s.contacts.length} people · ${s.relationships.length} links`;
+    const counts = `${s.contacts.length} people · ${s.relationships.length} links · ${s.events.length} moments`;
     const installed = global.matchMedia && global.matchMedia('(display-mode: standalone)').matches;
 
-    Kin.setHeader({ title: 'Settings', subtitle: 'Private by design' });
+    Kin.setHeader({ title: 'Settings', subtitle: 'Private by design', back: true });
 
     root.innerHTML = `
       <section class="card">
@@ -49,7 +49,25 @@
             ${[7, 14, 30, 60].map((d) => `<option value="${d}" ${String(s.settings.reminderDays) === String(d) ? 'selected' : ''}>${d} days</option>`).join('')}
           </select>
         </div>
-        <p class="muted small">The Dates tab highlights birthdays inside this window when you open the app. For reminders when the app is closed, export your birthdays to your phone calendar.</p>
+        <p class="muted small pad">The Dates tab highlights birthdays inside this window when you open the app. For reminders when the app is closed, export your birthdays to your phone calendar.</p>
+      </section>
+
+      <section class="card">
+        <h3 class="card-title">Catch-up nudges</h3>
+        <div class="setting-row">
+          <span>Show on Home</span>
+          <div class="seg seg-inline">
+            <button class="seg-btn ${s.settings.showCatchUp ? 'active' : ''}" type="button" data-catchup-on="1">On</button>
+            <button class="seg-btn ${!s.settings.showCatchUp ? 'active' : ''}" type="button" data-catchup-on="0">Off</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span>Remind me after</span>
+          <select id="catchup-days" class="select">
+            ${[30, 60, 90, 180].map((d) => `<option value="${d}" ${String(s.settings.catchUpDays) === String(d) ? 'selected' : ''}>${d} days</option>`).join('')}
+          </select>
+        </div>
+        <p class="muted small pad">Kin counts a visit, trip or event with someone as seeing them. People past this window appear in “Time to catch up”.</p>
       </section>
 
       <section class="card">
@@ -84,7 +102,7 @@
 
       <section class="card card-plain">
         <h3 class="card-title">About</h3>
-        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. No account, no servers, no tracking. Version 1.0.</p>
+        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, family links, birthdays and the moments you've shared. No account, no servers, no tracking. Version 2.0.</p>
       </section>
 
       <div class="danger-zone">
@@ -113,6 +131,12 @@
     }));
     root.querySelector('#reminder-days').addEventListener('change', (e) => {
       Kin.setSettings({ reminderDays: Number(e.target.value) });
+    });
+    root.querySelectorAll('[data-catchup-on]').forEach((b) => b.addEventListener('click', () => {
+      Kin.setSettings({ showCatchUp: b.getAttribute('data-catchup-on') === '1' });
+    }));
+    root.querySelector('#catchup-days').addEventListener('change', (e) => {
+      Kin.setSettings({ catchUpDays: Number(e.target.value) });
     });
 
     root.querySelector('[data-export-json]').addEventListener('click', () => {

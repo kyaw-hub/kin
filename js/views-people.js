@@ -31,9 +31,8 @@
 
   function birthChip(c) {
     const b = Kin.nextBirthday(c.birthday);
-    if (!b) return '';
-    const soon = b.days <= 30;
-    return `<span class="chip ${soon ? 'chip-accent' : ''}">${UI().icon('cake', 14)}<span>${b.days === 0 ? 'Birthday today' : UI().daysText(b.days)}</span></span>`;
+    if (!b || b.days > 45) return '';
+    return `<span class="chip ${b.days <= 14 ? 'chip-accent' : ''}">${UI().icon('cake', 14)}<span>${b.days === 0 ? 'Today' : UI().daysText(b.days)}</span></span>`;
   }
 
   /* --------------------------------------------------------- people list */
@@ -144,6 +143,10 @@
     const partners = Kin.partnersOf(id);
     const siblings = Kin.siblingsOf(id);
     const birth = Kin.nextBirthday(c.birthday);
+    const seenDays = Kin.daysSinceSeen(id);
+    const moments = Kin.eventsFor(id).slice(0, 4);
+    const primaryPhone = (c.phones || []).find((p) => p.number);
+    const digits = primaryPhone ? primaryPhone.number.replace(/[^\d]/g, '') : '';
 
     Kin.setHeader({
       title: Kin.displayName(c),
@@ -206,20 +209,40 @@
           ${c.nickname ? `<p class="muted">“${UI().esc(c.nickname)}”</p>` : ''}
           <div class="chips">
             ${c.birthday ? `<span class="chip chip-accent">${UI().icon('cake', 14)}<span>${UI().esc(UI().birthdayText(c.birthday))}${birth ? ` · ${birth.age != null ? `turns ${birth.age} ` : ''}${UI().daysText(birth.days)}` : ''}</span></span>` : ''}
+            <span class="chip ${seenDays === null || seenDays > 120 ? 'chip-warm' : ''}">${UI().icon('clock', 14)}<span>${seenDays === null ? 'Not seen yet' : 'Seen ' + UI().relDays(seenDays)}</span></span>
             ${(c.tags || []).map((t) => `<span class="chip">${UI().esc(t)}</span>`).join('')}
           </div>
         </div>
+      </div>
+
+      <div class="action-row">
+        ${primaryPhone ? `<a class="action-btn" href="tel:${UI().esc(primaryPhone.number.replace(/[^\d+]/g, ''))}">${UI().icon('phone', 20)}<span>Call</span></a>` : ''}
+        ${primaryPhone ? `<a class="action-btn" href="sms:${UI().esc(primaryPhone.number.replace(/[^\d+]/g, ''))}">${UI().icon('chat', 20)}<span>Message</span></a>` : ''}
+        <button class="action-btn action-btn-accent" type="button" data-log-visit>${UI().icon('home', 20)}<span>Visit</span></button>
+        ${addr ? `<a class="action-btn" href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">${UI().icon('pin', 20)}<span>Map</span></a>` : ''}
       </div>
 
       <section class="card">
         <h3 class="card-title">Reach them</h3>
         ${phoneLinks}
         ${emailLinks}
+        ${primaryPhone && digits ? `<a class="row row-link" href="https://wa.me/${UI().esc(digits)}" target="_blank" rel="noopener">
+          <span class="row-icon">${UI().icon('chat', 20)}</span>
+          <span class="row-main"><span class="row-title">WhatsApp</span><span class="row-sub">${UI().esc(primaryPhone.number)}</span></span>
+          <span class="row-cta">Open</span>
+        </a>` : ''}
         ${addr ? `<a class="row row-link" href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">
           <span class="row-icon">${UI().icon('pin', 20)}</span>
           <span class="row-main"><span class="row-title">${UI().esc(addr)}</span><span class="row-sub">Open in maps</span></span>
         </a>` : ''}
-        ${!phoneLinks && !emailLinks && !addr ? `<p class="muted small">No phone, email or address yet. <button class="link-btn" type="button" data-edit>Add details</button></p>` : ''}
+        ${!phoneLinks && !emailLinks && !addr ? `<p class="muted small pad">No phone, email or address yet. <button class="link-btn" type="button" data-edit>Add details</button></p>` : ''}
+      </section>
+
+      <section class="card">
+        <div class="section-head"><h3>Moments</h3><button class="link-btn" type="button" data-log-visit>Log one</button></div>
+        ${moments.length
+          ? moments.map((e) => Kin.moments.momentRow(e)).join('') + `<a class="link-btn block" href="#/moments">All moments ${UI().icon('chevron', 14)}</a>`
+          : `<p class="muted small pad">No visits or trips logged with ${UI().esc(c.first || Kin.displayName(c))} yet.</p>`}
       </section>
 
       <section class="card">
@@ -256,6 +279,9 @@
     });
     const editBtn = root.querySelector('[data-edit]');
     if (editBtn) editBtn.addEventListener('click', () => openContactForm(c));
+    root.querySelectorAll('[data-log-visit]').forEach((b) => {
+      b.addEventListener('click', () => Kin.moments.logVisit(c));
+    });
     const treeBtn = root.querySelector('[data-see-tree]');
     if (treeBtn) treeBtn.addEventListener('click', () => {
       Kin.treeFocus = c.id;

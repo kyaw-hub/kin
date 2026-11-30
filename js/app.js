@@ -9,12 +9,16 @@
   Kin.canInstall = false;
 
   const ROUTES = [
-    { re: /^\/?$/, view: 'people', tab: 'people' },
+    { re: /^\/?$/, view: 'home', tab: 'home' },
+    { re: /^\/home\/?$/, view: 'home', tab: 'home' },
     { re: /^\/people\/?$/, view: 'people', tab: 'people' },
     { re: /^\/person\/(.+?)\/?$/, view: 'person', tab: 'people' },
     { re: /^\/tree\/?$/, view: 'tree', tab: 'tree' },
     { re: /^\/dates\/?$/, view: 'dates', tab: 'dates' },
-    { re: /^\/settings\/?$/, view: 'settings', tab: 'settings' }
+    { re: /^\/moments\/?$/, view: 'moments', tab: 'moments' },
+    { re: /^\/moment\/(.+?)\/?$/, view: 'moment', tab: 'moments' },
+    { re: /^\/catchup\/?$/, view: 'catchup', tab: 'home' },
+    { re: /^\/settings\/?$/, view: 'settings', tab: 'home' }
   ];
 
   /* ---------------------------------------------------------------- header */
@@ -47,22 +51,23 @@
 
   function goBack() {
     if (global.history.length > 1) global.history.back();
-    else location.hash = '#/people';
+    else location.hash = '#/home';
   }
 
   /* ------------------------------------------------------------------- nav */
 
   function tabbar() {
     const tabs = [
+      { id: 'home', label: 'Home', icon: 'home' },
       { id: 'people', label: 'People', icon: 'people' },
       { id: 'tree', label: 'Tree', icon: 'tree' },
       { id: 'dates', label: 'Dates', icon: 'cake' },
-      { id: 'settings', label: 'More', icon: 'gear' }
+      { id: 'moments', label: 'Moments', icon: 'star' }
     ];
     const el = document.getElementById('tabbar');
     el.innerHTML = tabs.map((t) => `
       <a class="tab" href="#/${t.id}" data-tab="${t.id}">
-        ${UI.icon(t.icon, 23)}
+        ${UI.icon(t.icon, 22)}
         <span>${t.label}</span>
       </a>`).join('');
   }
@@ -78,7 +83,7 @@
 
   function parseHash() {
     const raw = (location.hash || '').replace(/^#/, '');
-    return raw || '/people';
+    return raw || '/home';
   }
 
   function render(toTop) {
