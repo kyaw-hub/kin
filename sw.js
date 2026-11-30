@@ -1,5 +1,5 @@
 /* Kin — offline app shell */
-const CACHE = 'kin-shell-v3';
+const CACHE = 'kin-shell-v4';
 const ASSETS = [
   './',
   './index.html',

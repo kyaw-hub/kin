@@ -103,7 +103,7 @@
 
       <section class="card card-plain">
         <h3 class="card-title">About</h3>
-        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, birthdays, moments and contact history. No account, no servers, no tracking. Version 3.0.</p>
+        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, gender and blood group, hobbies, direct app links, birthdays, moments and contact history. No account, no servers, no tracking. Version 4.0.</p>
       </section>
 
       <div class="danger-zone">

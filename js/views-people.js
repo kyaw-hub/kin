@@ -3,7 +3,7 @@
   'use strict';
 
   const UI = () => Kin.UI;
-  const listState = { q: '' };
+  const listState = { q: '', circle: 'all' };
   const personState = { tab: 'about', showHealth: false, lastId: null };
 
   /* ------------------------------------------------------------ helpers */
@@ -74,7 +74,15 @@
   Kin.views.people = function (root) {
     const s = Kin.state();
     const q = listState.q;
-    let list = s.contacts.filter((c) => Kin.matchContact(c, q));
+    const circle = listState.circle || 'all';
+    const counts = { all: s.contacts.length, family: 0, work: 0, friend: 0 };
+    s.contacts.forEach((c) => {
+      ['family', 'work', 'friend'].forEach((k) => {
+        if (Kin.inCircle(c, k)) counts[k] += 1;
+      });
+    });
+
+    let list = s.contacts.filter((c) => Kin.matchContact(c, q) && Kin.inCircle(c, circle));
     list.sort((a, b) => Kin.sortKey(a).localeCompare(Kin.sortKey(b), undefined, { sensitivity: 'base' }));
 
     Kin.setHeader({
@@ -85,21 +93,17 @@
       actions: [{ icon: 'plus', label: 'Add person', onClick: () => openContactForm(null) }]
     });
 
-    const rows = [];
-    let letter = '';
-    list.forEach((c) => {
-      const initial = (Kin.sortKey(c)[0] || '#').toUpperCase();
-      if (!q && initial !== letter) {
-        letter = initial;
-        rows.push(`<div class="list-letter">${UI().esc(initial)}</div>`);
-      }
+    const personRow = (c, override) => {
       const job = Kin.currentJob(c);
       const school = c.school && c.school.name ? [c.school.name, c.school.grade].filter(Boolean).join(' · ') : '';
-      const sub = [
-        c.phones && c.phones[0] && c.phones[0].number,
-        c.address && c.address.city
-      ].filter(Boolean).join(' · ') || [job ? [job.title, job.employer].filter(Boolean).join(' · ') : '', school].filter(Boolean).join(' · ');
-      rows.push(`
+      let sub = override || '';
+      if (!sub) {
+        sub = [
+          c.phones && c.phones[0] && c.phones[0].number,
+          c.address && c.address.city
+        ].filter(Boolean).join(' · ') || [job ? [job.title, job.employer].filter(Boolean).join(' · ') : '', school].filter(Boolean).join(' · ');
+      }
+      return `
         <a class="row" href="#/person/${encodeURIComponent(c.id)}">
           ${UI().avatar(c, 46)}
           <span class="row-main">
@@ -107,17 +111,56 @@
             ${sub ? `<span class="row-sub">${UI().esc(sub)}</span>` : ''}
           </span>
           ${birthChip(c)}
-        </a>`);
-    });
+        </a>`;
+    };
+
+    const rows = [];
+    if (circle === 'work') {
+      const groups = new Map();
+      list.forEach((c) => {
+        const place = (c.connection && c.connection.place) || 'No workplace set';
+        if (!groups.has(place)) groups.set(place, []);
+        groups.get(place).push(c);
+      });
+      Array.from(groups.keys()).sort((a, b) => a.localeCompare(b)).forEach((place) => {
+        rows.push(`<div class="list-letter">${UI().esc(place)}</div>`);
+        groups.get(place).forEach((c) => rows.push(personRow(c, connectionLine(c))));
+      });
+    } else {
+      let letter = '';
+      list.forEach((c) => {
+        const initial = (Kin.sortKey(c)[0] || '#').toUpperCase();
+        if (!q && initial !== letter) {
+          letter = initial;
+          rows.push(`<div class="list-letter">${UI().esc(initial)}</div>`);
+        }
+        rows.push(personRow(c));
+      });
+    }
+
+    const filters = [
+      ['all', 'All'],
+      ['family', 'Family'],
+      ['work', 'Work'],
+      ['friend', 'Friends']
+    ];
 
     root.innerHTML = `
       <div class="searchbar sticky">
         ${UI().icon('search', 18)}
-        <input type="search" id="people-search" placeholder="Search name, phone, place, job…" autocomplete="off" value="${UI().esc(q)}" />
+        <input type="search" id="people-search" placeholder="Search name, phone, job, hobby…" autocomplete="off" value="${UI().esc(q)}" />
         ${q ? `<button class="icon-btn" type="button" data-clear-search aria-label="Clear search">${UI().icon('x', 18)}</button>` : ''}
       </div>
-      ${list.length ? `<div class="list">${rows.join('')}</div>` : emptyState(q)}
+      <div class="seg seg-scroll people-filter">
+        ${filters.map(([key, label]) => `<button class="seg-btn ${circle === key ? 'active' : ''}" type="button" data-circle="${key}">${label}${counts[key] ? ` <span class="seg-count">${counts[key]}</span>` : ''}</button>`).join('')}
+      </div>
+      ${list.length ? `<div class="list">${rows.join('')}</div>` : emptyState(q, circle)}
     `;
+
+    root.querySelectorAll('[data-circle]').forEach((b) => b.addEventListener('click', () => {
+      listState.circle = b.getAttribute('data-circle');
+      Kin.rerender();
+    }));
 
     const search = root.querySelector('#people-search');
     if (search) {
@@ -131,13 +174,31 @@
     }
   };
 
-  function emptyState(q) {
+  function connectionLine(c) {
+    if (!c || !c.connection) return '';
+    const via = c.connection.via ? Kin.getContact(c.connection.via) : null;
+    return [
+      Kin.connectionLabel(c.connection.kind),
+      c.connection.place,
+      via ? 'through ' + Kin.displayName(via) : ''
+    ].filter(Boolean).join(' · ');
+  }
+
+  function emptyState(q, circle) {
     if (q) {
       return `<div class="empty">
         ${UI().icon('search', 34)}
         <h3>No one matches “${UI().esc(q)}”</h3>
-        <p>Try a different name, phone number, city or job.</p>
+        <p>Try a different name, phone number, city, job, hobby or blood group.</p>
         <button class="btn btn-ghost" type="button" data-clear-search>Clear search</button>
+      </div>`;
+    }
+    if (circle && circle !== 'all') {
+      return `<div class="empty">
+        ${UI().icon('users', 34)}
+        <h3>No one in this circle yet</h3>
+        <p>Open a person and set “How you know them”, or add someone new.</p>
+        <button class="btn btn-primary" type="button" data-add-first>${UI().icon('plus', 18)} Add a person</button>
       </div>`;
     }
     return `<div class="empty">
@@ -188,6 +249,11 @@
     const addr = UI().addressText(c.address);
     const jobs = sortedCareer(c);
     const current = Kin.currentJob(c);
+    const apps = Kin.appLinks(c);
+    const appNames = apps.map((a) => a.name).join(' · ');
+    const conn = c.connection || {};
+    const connVia = conn.via ? Kin.getContact(conn.via) : null;
+    const hasConnection = !!(conn.kind || conn.place || conn.via || conn.note);
 
     Kin.setHeader({
       title: Kin.displayName(c),
@@ -236,17 +302,32 @@
         <h3 class="card-title">Reach them</h3>
         ${phoneLinks}
         ${emailLinks}
-        ${primaryPhone && digits ? `<a class="row row-link" href="https://wa.me/${UI().esc(digits)}" target="_blank" rel="noopener">
-          <span class="row-icon">${UI().icon('chat', 20)}</span>
-          <span class="row-main"><span class="row-title">WhatsApp</span><span class="row-sub">${UI().esc(primaryPhone.number)}</span></span>
-          <span class="row-cta">Open</span>
-        </a>` : ''}
+        ${apps.length ? `<button class="row row-btn" type="button" data-apps>
+          <span class="row-icon">${UI().icon('send', 20)}</span>
+          <span class="row-main"><span class="row-title">Call or message</span><span class="row-sub">${UI().esc(appNames)}</span></span>
+          <span class="row-cta">Apps</span>
+        </button>` : ''}
         ${addr ? `<a class="row row-link" href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">
           <span class="row-icon">${UI().icon('pin', 20)}</span>
           <span class="row-main"><span class="row-title">${UI().esc(addr)}</span><span class="row-sub">Open in maps</span></span>
         </a>` : ''}
         ${!phoneLinks && !emailLinks && !addr ? `<p class="muted small pad">No phone, email or address yet. <button class="link-btn" type="button" data-edit>Add details</button></p>` : ''}
       </section>
+
+      ${(c.gender || c.bloodGroup || (c.hobbies && c.hobbies.length)) ? `<section class="card">
+        <h3 class="card-title">${UI().icon('star', 15)} Details</h3>
+        ${c.gender ? `<div class="kv"><span>Gender</span><span>${UI().esc(Kin.genderLabel(c.gender))}</span></div>` : ''}
+        ${c.bloodGroup ? `<div class="kv"><span>Blood group</span><span><span class="chip chip-warm">${UI().esc(c.bloodGroup)}</span></span></div>` : ''}
+        ${(c.hobbies && c.hobbies.length) ? `<div class="chip-line"><span class="chip-label">Hobbies</span>${c.hobbies.map((x) => `<span class="chip chip-hobby">${UI().esc(x)}</span>`).join('')}</div>` : ''}
+      </section>` : ''}
+
+      ${hasConnection ? `<section class="card">
+        <h3 class="card-title">${UI().icon('briefcase', 15)} How you know them</h3>
+        ${conn.kind ? `<div class="kv"><span>Connection</span><span>${UI().esc(Kin.connectionLabel(conn.kind))}</span></div>` : ''}
+        ${conn.place ? `<div class="kv"><span>${conn.kind === 'work' ? 'Workplace' : 'Place'}</span><span>${UI().esc(conn.place)}</span></div>` : ''}
+        ${connVia ? `<div class="kv"><span>Through</span><span><a class="link-inline" href="#/person/${encodeURIComponent(connVia.id)}">${UI().esc(Kin.displayName(connVia))}</a></span></div>` : ''}
+        ${conn.note ? `<p class="muted small pad" style="padding-top:8px">${UI().esc(conn.note)}</p>` : ''}
+      </section>` : ''}
 
       <section class="card">
         <div class="section-head"><h3>Work</h3><button class="link-btn" type="button" data-add-job>Add a job</button></div>
@@ -330,6 +411,7 @@
       <div class="action-row">
         ${primaryPhone ? `<a class="action-btn" href="tel:${UI().esc(primaryPhone.number.replace(/[^\d+]/g, ''))}">${UI().icon('phone', 20)}<span>Call</span></a>` : ''}
         ${primaryPhone ? `<a class="action-btn" href="sms:${UI().esc(primaryPhone.number.replace(/[^\d+]/g, ''))}">${UI().icon('chat', 20)}<span>Message</span></a>` : ''}
+        ${apps.length ? `<button class="action-btn" type="button" data-apps>${UI().icon('send', 20)}<span>Apps</span></button>` : ''}
         <button class="action-btn" type="button" data-log="call">${UI().icon('clock', 20)}<span>Log</span></button>
         <button class="action-btn action-btn-accent" type="button" data-visit>${UI().icon('home', 20)}<span>Visit</span></button>
         ${addr ? `<a class="action-btn" href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">${UI().icon('pin', 20)}<span>Map</span></a>` : ''}
@@ -367,6 +449,7 @@
       Kin.moments.openLog(c, b.getAttribute('data-log'));
     }));
     root.querySelectorAll('[data-visit]').forEach((b) => b.addEventListener('click', () => Kin.moments.logVisit(c)));
+    root.querySelectorAll('[data-apps]').forEach((b) => b.addEventListener('click', () => openApps(c)));
     root.querySelectorAll('[data-add-job]').forEach((b) => b.addEventListener('click', () => openJobForm(c, null)));
     root.querySelectorAll('[data-edit-job]').forEach((b) => b.addEventListener('click', () => {
       const job = (c.career || []).find((j) => j.id === b.getAttribute('data-edit-job'));
@@ -521,6 +604,47 @@
 
   /* --------------------------------------------------------- person form */
 
+  /* ------------------------------------------------------- apps & handles */
+
+  function openApps(contact) {
+    const apps = Kin.appLinks(contact);
+    if (!apps.length) {
+      UI().toast('Add a phone number or an app handle first', { error: true });
+      return;
+    }
+    const isHttp = (url) => /^https?:/i.test(url);
+    const action = (url, label, hint, primary) => url ? `
+      <a class="app-btn ${primary ? 'app-btn-call' : ''}" href="${UI().esc(url)}" ${isHttp(url) ? 'target="_blank" rel="noopener"' : ''} ${hint ? `data-hint="${UI().esc(hint)}"` : ''}>${label}</a>` : '';
+    const rows = apps.map((a) => `
+      <div class="app-row">
+        <span class="app-badge" style="background:${a.color}">${UI().esc(a.initial)}</span>
+        <span class="app-main">
+          <span class="app-name">${UI().esc(a.name)}</span>
+          <span class="app-account">${UI().esc(a.account || '')}</span>
+        </span>
+        <span class="app-actions">
+          ${action(a.message, 'Message')}
+          ${action(a.call, 'Call', a.callHint, true)}
+        </span>
+      </div>`).join('');
+
+    UI().sheet({
+      title: 'Call or message',
+      subtitle: Kin.displayName(contact),
+      body: `
+        <div class="app-list">${rows}</div>
+        <p class="privacy-note">${UI().icon('info', 13)} Viber opens the keypad ready to call. Telegram, Messenger, WhatsApp and Signal open the chat, where the call button is one tap away.</p>`,
+      onMount(el) {
+        el.querySelectorAll('[data-hint]').forEach((link) => {
+          link.addEventListener('click', () => {
+            const hint = link.getAttribute('data-hint');
+            if (hint) setTimeout(() => UI().toast(hint), 350);
+          });
+        });
+      }
+    });
+  }
+
   function openContactForm(contact, opts) {
     opts = opts || {};
     return new Promise((resolve) => {
@@ -530,6 +654,11 @@
         .map((p) => ({ label: p.label || 'mobile', number: p.number || '' }));
       const school = c.school || { name: '', grade: '', class: '', note: '' };
       const health = c.health || { conditions: [], allergies: [], notes: '' };
+      const handles = Object.assign({ viber: '', telegram: '', messenger: '', signal: '', instagram: '' }, c.handles || {});
+      const connection = Object.assign({ kind: '', place: '', via: '', note: '' }, c.connection || {});
+      const others = Kin.contacts()
+        .filter((x) => x.id !== c.id)
+        .sort((a, b) => Kin.displayName(a).localeCompare(Kin.displayName(b), undefined, { sensitivity: 'base' }));
       let photo = c.photo || '';
       let settled = false;
 
@@ -561,6 +690,21 @@
           <label class="field"><span>Birthday</span><input name="birthday" type="text" value="${UI().esc(UI().birthdayInputValue(c.birthday))}" placeholder="YYYY-MM-DD, or MM/DD if the year is unknown" inputmode="numeric" />
             <small class="hint">Year is optional. Leave blank if unknown.</small></label>
 
+          <div class="field-grid">
+            <label class="field"><span>Gender</span>
+              <select name="gender">
+                <option value="">Not recorded</option>
+                ${Kin.GENDER_OPTIONS.map((o) => `<option value="${o.value}" ${c.gender === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field"><span>Blood group</span>
+              <select name="blood-group">
+                <option value="">Not recorded</option>
+                ${Kin.BLOOD_GROUPS.map((b) => `<option value="${b}" ${c.bloodGroup === b ? 'selected' : ''}>${b}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+
           <div class="field-group">
             <span class="field-label">Phone</span>
             <div id="phone-list">${phones.map(phoneRow).join('')}</div>
@@ -587,6 +731,44 @@
 
           <label class="field"><span>Good at / strengths</span><input name="abilities" type="text" value="${UI().esc((c.abilities || []).join(', '))}" placeholder="cooking, patient, speaks Spanish" />
             <small class="hint">Positive things worth remembering about this person.</small></label>
+
+          <label class="field"><span>Hobbies & interests</span><input name="hobbies" type="text" value="${UI().esc((c.hobbies || []).join(', '))}" placeholder="gardening, chess, hiking" />
+            <small class="hint">Separate with commas.</small></label>
+
+          <details class="form-more" ${(connection.kind || connection.place || connection.via) ? 'open' : ''}>
+            <summary>${UI().icon('briefcase', 16)} How you know them <span class="muted small">(work, school, someone's job)</span></summary>
+            <div class="field-grid">
+              <label class="field"><span>Connection</span>
+                <select name="connection-kind">
+                  <option value="">Not recorded</option>
+                  ${Kin.CONNECTION_OPTIONS.map((o) => `<option value="${o.value}" ${connection.kind === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field"><span>Workplace / place</span><input name="connection-place" type="text" value="${UI().esc(connection.place)}" placeholder="e.g. Estudio Sur, IES Triana" /></label>
+            </div>
+            <label class="field"><span>Through</span>
+              <select name="connection-via">
+                <option value="">No one in particular</option>
+                ${others.map((x) => `<option value="${UI().esc(x.id)}" ${connection.via === x.id ? 'selected' : ''}>${UI().esc(Kin.displayName(x))}</option>`).join('')}
+              </select>
+              <small class="hint">Use this for a colleague from someone else's job, or a friend you met through a relative.</small>
+            </label>
+            <label class="field"><span>Note</span><input name="connection-note" type="text" value="${UI().esc(connection.note)}" placeholder="e.g. colleague from my old studio" /></label>
+          </details>
+
+          <details class="form-more" ${(handles.viber || handles.telegram || handles.messenger || handles.signal || handles.instagram) ? 'open' : ''}>
+            <summary>${UI().icon('send', 16)} Apps & handles <span class="muted small">(Viber, Telegram, Messenger…)</span></summary>
+            <div class="field-grid">
+              <label class="field"><span>Viber</span><input name="h-viber" type="tel" inputmode="tel" value="${UI().esc(handles.viber)}" placeholder="Phone, or blank for main number" /></label>
+              <label class="field"><span>Telegram</span><input name="h-telegram" type="text" value="${UI().esc(handles.telegram)}" placeholder="@username" autocapitalize="none" /></label>
+            </div>
+            <div class="field-grid">
+              <label class="field"><span>Messenger</span><input name="h-messenger" type="text" value="${UI().esc(handles.messenger)}" placeholder="username" autocapitalize="none" /></label>
+              <label class="field"><span>Signal</span><input name="h-signal" type="tel" inputmode="tel" value="${UI().esc(handles.signal)}" placeholder="Phone, or blank for main number" /></label>
+            </div>
+            <label class="field"><span>Instagram</span><input name="h-instagram" type="text" value="${UI().esc(handles.instagram)}" placeholder="@username" autocapitalize="none" /></label>
+            <small class="hint">Viber calls open directly. Telegram and Messenger open the chat; their call button is one tap away. Phone numbers are used when a handle is blank.</small>
+          </details>
 
           <details class="form-more" ${(school.name || school.grade) ? 'open' : ''}>
             <summary>${UI().icon('school', 16)} School <span class="muted small">(children)</span></summary>
@@ -691,6 +873,22 @@
                 country: get('country').trim()
               },
               birthday,
+              gender: get('gender'),
+              bloodGroup: get('blood-group'),
+              hobbies: get('hobbies').split(',').map((t) => t.trim()).filter(Boolean),
+              handles: {
+                viber: get('h-viber').trim(),
+                telegram: get('h-telegram').trim(),
+                messenger: get('h-messenger').trim(),
+                signal: get('h-signal').trim(),
+                instagram: get('h-instagram').trim()
+              },
+              connection: {
+                kind: get('connection-kind'),
+                place: get('connection-place').trim(),
+                via: get('connection-via'),
+                note: get('connection-note').trim()
+              },
               tags: get('tags').split(',').map((t) => t.trim()).filter(Boolean),
               abilities: get('abilities').split(',').map((t) => t.trim()).filter(Boolean),
               school: {
@@ -723,5 +921,6 @@
   }
 
   Kin.openContactForm = openContactForm;
+  Kin.openApps = openApps;
   Kin.views.personForm = openContactForm;
 })(window);

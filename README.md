@@ -1,8 +1,10 @@
 # Kin — Family Contacts, History & Moments
 
 A private, installable web app for keeping up with the people who matter:
-phone numbers, addresses, jobs and school, extended family, friendships,
-birthdays, the visits and trips you share — and a history of calls and messages.
+phone numbers, addresses, jobs and school, gender and blood group, hobbies,
+extended family, friendships, birthdays, the visits and trips you share — and a
+history of calls and messages. Call or message people directly in Viber,
+Telegram, Messenger, WhatsApp, Signal or Instagram.
 
 Everything is stored **on the device**. No account, no server, no tracking.
 
@@ -17,14 +19,26 @@ people you know in that city and links straight to the planner.
 
 **People**
 - Name, nickname, several phone numbers, email, full address, tags, notes, photo
+- **Gender** (female, male, other, prefer not to say), **blood group** and
+  **hobbies**
 - **Work history** — previous and current jobs with employer and months
 - **School** — school name, class year/grade and section for children
 - **Good at** — positive abilities and strengths worth remembering
 - **Health** — conditions, allergies and notes, **hidden by default** and only
   on this device
-- Search across names, phones, places, jobs, school and abilities
+- **How you know them** — family, friend, work, school, neighbour or other, plus
+  the workplace and the person you were introduced through (for example a
+  colleague from a relative's job)
+- **Direct app links** — Viber, Telegram, Messenger, WhatsApp, Signal and
+  Instagram, each with Message and Call buttons. Viber opens the keypad with
+  the number ready to call; Telegram, Messenger, WhatsApp and Signal open the
+  chat, where their call button is one tap away
+- Search across names, phones, places, jobs, school, hobbies, blood group,
+  handles and workplaces
+- People filters: **All**, **Family**, **Work**, **Friends**; the Work view
+  groups colleagues by workplace
 - Person page split into three tabs: **About**, **Family**, **History**
-- Quick actions: Call, Message, Call history, Log a visit, Map, WhatsApp
+- Quick actions: Call, Message, Apps, Log a visit, Map
 
 **Family tree**
 - Link people as parent, partner, sibling, child or **friend**
@@ -136,13 +150,18 @@ kin/
 
 ```js
 {
-  schema: 3,
+  schema: 4,
   contacts: [{
     id, first, last, nickname,
     phones: [{ label, number }], emails: [],
     address: { street, city, region, postal, country },
     birthday: { y, m, d } | null,
     notes, photo, tags: [],
+    gender: 'female' | 'male' | 'other' | 'unspecified' | '',
+    bloodGroup: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | '',
+    hobbies: [string],
+    handles: { viber, telegram, messenger, signal, instagram },
+    connection: { kind, place, via: contactId, note },
     career: [{ id, title, employer, from: 'YYYY-MM', to: '', current }],
     school: { name, grade, class, note },
     abilities: [string],
@@ -163,14 +182,19 @@ kin/
 ```
 
 `type: 'parent'` means **a is the parent of b**. Partner, sibling and friend are
-symmetric. Older backups migrate cleanly: schema 1 gains `events`, schema 2
-events gain `direction`, `via` and `meetups`, and contacts gain their career,
-school, abilities and health fields.
+symmetric. Older backups migrate cleanly: schema 1 gains `events`; schema 2 adds
+`direction`, `via` and `meetups` plus career, school, abilities and health;
+schema 3 adds gender, blood group, hobbies, app handles and connection details.
 
 ---
 
 ## Version history
 
+- **4.0** — Gender, blood group and hobbies; direct Viber / Telegram /
+  Messenger / WhatsApp / Signal / Instagram message and call links; “How you
+  know them” with workplace and the person you were introduced through; People
+  filters for Family, Work and Friends with colleagues grouped by workplace;
+  more sample people, app handles and connection data (schema 4).
 - **3.0** — Jobs and work history, school and class/grade, positive abilities,
   private health notes, call/message/social history with direction and app,
   trip planner driven by where contacts live, meetups planned together or on
@@ -186,6 +210,7 @@ school, abilities and health fields.
 - Reminders that fire when the app is closed (needs a tiny server + web push)
 - Photo albums per person / per moment
 - Gifts and “what they like” notes with occasion prompts
+- Work circles as a dedicated timeline of shared projects
 - Encrypted sync between your own devices
 - Import from the phone's contact list (`.vcf`)
 - A trip journal: attach a photo or a note to each meetup

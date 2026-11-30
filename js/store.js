@@ -5,7 +5,26 @@
   const IDB_NAME = 'kin-db';
   const IDB_STORE = 'kv';
   const LS_KEY = 'kin-state-v1';
-  const SCHEMA = 3;
+  const SCHEMA = 4;
+
+  const GENDER_OPTIONS = [
+    { value: 'female', label: 'Female' },
+    { value: 'male', label: 'Male' },
+    { value: 'other', label: 'Other' },
+    { value: 'unspecified', label: 'Prefer not to say' }
+  ];
+  const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+  const CONNECTION_OPTIONS = [
+    { value: 'family', label: 'Family' },
+    { value: 'friend', label: 'Friend' },
+    { value: 'work', label: 'Work' },
+    { value: 'school', label: 'School' },
+    { value: 'neighbour', label: 'Neighbour' },
+    { value: 'other', label: 'Other' }
+  ];
+  const HANDLE_KEYS = ['viber', 'telegram', 'messenger', 'signal', 'instagram'];
+  const BLANK_HANDLES = { viber: '', telegram: '', messenger: '', signal: '', instagram: '' };
+  const BLANK_CONNECTION = { kind: '', place: '', via: '', note: '' };
 
   let state = null;
   let storage = 'idb';            // idb | local | memory
@@ -185,6 +204,19 @@
       })) : [];
       c.school = Object.assign({ name: '', grade: '', class: '', note: '' }, c.school && typeof c.school === 'object' ? c.school : {});
       c.abilities = Array.isArray(c.abilities) ? c.abilities.filter(Boolean) : (typeof c.abilities === 'string' ? splitTags(c.abilities) : []);
+      c.hobbies = Array.isArray(c.hobbies) ? c.hobbies.filter(Boolean) : (typeof c.hobbies === 'string' ? splitTags(c.hobbies) : []);
+      c.gender = GENDER_OPTIONS.some((o) => o.value === c.gender) ? c.gender : '';
+      c.bloodGroup = BLOOD_GROUPS.includes(c.bloodGroup) ? c.bloodGroup : '';
+      const handles = c.handles && typeof c.handles === 'object' ? c.handles : {};
+      c.handles = {};
+      HANDLE_KEYS.forEach((k) => { c.handles[k] = String(handles[k] || ''); });
+      const conn = c.connection && typeof c.connection === 'object' ? c.connection : {};
+      c.connection = {
+        kind: CONNECTION_OPTIONS.some((o) => o.value === conn.kind) ? conn.kind : '',
+        place: String(conn.place || ''),
+        via: String(conn.via || ''),
+        note: String(conn.note || '')
+      };
       c.health = Object.assign({ conditions: [], allergies: [], notes: '' }, c.health && typeof c.health === 'object' ? c.health : {});
       c.health.conditions = Array.isArray(c.health.conditions) ? c.health.conditions.filter(Boolean) : splitTags(c.health.conditions || '');
       c.health.allergies = Array.isArray(c.health.allergies) ? c.health.allergies.filter(Boolean) : splitTags(c.health.allergies || '');
@@ -195,6 +227,9 @@
     });
 
     const ids = new Set(s.contacts.map((c) => c.id));
+    s.contacts.forEach((c) => {
+      if (c.connection.via && (c.connection.via === c.id || !ids.has(c.connection.via))) c.connection.via = '';
+    });
     s.relationships = s.relationships.filter((r) =>
       r && ids.has(r.a) && ids.has(r.b) && r.a !== r.b &&
       ['parent', 'partner', 'sibling', 'friend'].includes(r.type)
@@ -240,16 +275,147 @@
     return a.toLowerCase() || displayName(c).toLowerCase();
   }
 
+  function genderLabel(value) {
+    const hit = GENDER_OPTIONS.find((o) => o.value === value);
+    return hit ? hit.label : '';
+  }
+
+  function connectionLabel(value) {
+    const hit = CONNECTION_OPTIONS.find((o) => o.value === value);
+    return hit ? hit.label : '';
+  }
+
+  function primaryNumber(c) {
+    const p = ((c && c.phones) || []).find((x) => x && x.number && String(x.number).trim());
+    return p ? String(p.number).trim() : '';
+  }
+
+  function bareNumber(raw) {
+    return String(raw || '').replace(/[^\d]/g, '');
+  }
+
+  function cleanHandle(raw) {
+    return String(raw || '').trim()
+      .replace(/^@+/, '')
+      .replace(/^https?:\/\/(?:www\.)?(?:t\.me|m\.me|ig\.me)\/(?:m\/)?/i, '')
+      .replace(/[/?#].*$/, '')
+      .trim();
+  }
+
+  /* Direct links into the messaging apps people actually use. */
+  function appLinks(c) {
+    if (!c) return [];
+    const phone = primaryNumber(c);
+    const h = c.handles || {};
+    const bare = bareNumber(phone);
+    const viber = String(h.viber || '').trim() || phone;
+    const viberNum = viber.replace(/[^\d+]/g, '');
+    const signal = String(h.signal || '').trim() || phone;
+    const signalNum = signal.replace(/[^\d+]/g, '');
+    const tg = cleanHandle(h.telegram);
+    const msgr = cleanHandle(h.messenger);
+    const ig = cleanHandle(h.instagram);
+    const links = [];
+    const add = (row) => { if (row.message || row.call) links.push(row); };
+
+    add({
+      id: 'viber', name: 'Viber', initial: 'V', color: '#7360f2',
+      account: viber,
+      message: viberNum ? `viber://chat?number=${encodeURIComponent(viberNum)}` : '',
+      call: viberNum ? `viber://keypad?number=${encodeURIComponent(viberNum)}` : '',
+      callHint: 'Viber opens the keypad with the number — tap call.'
+    });
+
+    add({
+      id: 'telegram', name: 'Telegram', initial: 'T', color: '#2aabee',
+      account: tg ? '@' + tg : phone,
+      message: tg ? `https://t.me/${encodeURIComponent(tg)}` : (bare ? `tg://resolve?phone=${bare}` : ''),
+      call: tg ? `tg://resolve?domain=${encodeURIComponent(tg)}` : (bare ? `tg://resolve?phone=${bare}` : ''),
+      callHint: 'Telegram opens the chat — tap the call button there.'
+    });
+
+    add({
+      id: 'messenger', name: 'Messenger', initial: 'M', color: '#0084ff',
+      account: msgr ? '@' + msgr : '',
+      message: msgr ? `https://m.me/${encodeURIComponent(msgr)}` : '',
+      call: msgr ? `https://m.me/${encodeURIComponent(msgr)}` : '',
+      callHint: 'Messenger opens the chat — tap the call button there.'
+    });
+
+    add({
+      id: 'whatsapp', name: 'WhatsApp', initial: 'W', color: '#25d366',
+      account: phone,
+      message: bare ? `https://wa.me/${bare}` : '',
+      call: bare ? `https://wa.me/${bare}` : '',
+      callHint: 'WhatsApp opens the chat — tap the call button there.'
+    });
+
+    add({
+      id: 'signal', name: 'Signal', initial: 'S', color: '#3a76f0',
+      account: signal,
+      message: signalNum ? `https://signal.me/#p/${encodeURIComponent(signalNum)}` : '',
+      call: signalNum ? `https://signal.me/#p/${encodeURIComponent(signalNum)}` : '',
+      callHint: 'Signal opens the chat — start the call there.'
+    });
+
+    add({
+      id: 'instagram', name: 'Instagram', initial: 'I', color: '#e1306c',
+      account: ig ? '@' + ig : '',
+      message: ig ? `https://ig.me/m/${encodeURIComponent(ig)}` : ''
+    });
+
+    return links;
+  }
+
+  function circleOf(c) {
+    if (!c) return '';
+    if (c.connection && c.connection.kind) return c.connection.kind;
+    const rels = state.relationships.filter((r) => r.a === c.id || r.b === c.id);
+    if (rels.some((r) => r.type !== 'friend')) return 'family';
+    if (rels.some((r) => r.type === 'friend')) return 'friend';
+    return '';
+  }
+
+  function inCircle(c, key) {
+    if (!c || !key || key === 'all') return true;
+    const connKind = c.connection && c.connection.kind;
+    const rels = state.relationships.filter((r) => r.a === c.id || r.b === c.id);
+    if (key === 'family') return connKind === 'family' || rels.some((r) => r.type !== 'friend');
+    if (key === 'friend') return connKind === 'friend' || rels.some((r) => r.type === 'friend');
+    if (key === 'work') return connKind === 'work';
+    return connKind === key;
+  }
+
+  /* Colleagues grouped by workplace, for “people from my jobs”. */
+  function workCircles() {
+    const groups = new Map();
+    state.contacts.forEach((c) => {
+      if (!c.connection || c.connection.kind !== 'work') return;
+      const place = (c.connection.place || '').trim() || 'No workplace set';
+      if (!groups.has(place)) groups.set(place, []);
+      groups.get(place).push(c);
+    });
+    return Array.from(groups, ([place, contacts]) => ({ place, contacts }))
+      .sort((a, b) => a.place.localeCompare(b.place));
+  }
+
   function matchContact(c, q) {
     if (!q) return true;
+    const via = c.connection && c.connection.via ? getContact(c.connection.via) : null;
     const hay = [
       c.first, c.last, c.nickname, c.notes,
       (c.tags || []).join(' '),
       (c.abilities || []).join(' '),
+      (c.hobbies || []).join(' '),
+      c.bloodGroup || '',
+      genderLabel(c.gender),
       (c.career || []).map((j) => [j.title, j.employer].filter(Boolean).join(' ')).join(' '),
       c.school ? [c.school.name, c.school.grade, c.school.class].filter(Boolean).join(' ') : '',
       (c.phones || []).map((p) => p.number).join(' '),
       (c.emails || []).join(' '),
+      Object.values(c.handles || {}).join(' '),
+      c.connection ? [connectionLabel(c.connection.kind), c.connection.place, c.connection.note].filter(Boolean).join(' ') : '',
+      via ? displayName(via) : '',
       Object.values(c.address || {}).join(' ')
     ].join(' ').toLowerCase();
     return q.toLowerCase().split(/\s+/).every((term) => hay.includes(term));
@@ -263,13 +429,19 @@
       id: uid('p'), first: '', last: '', nickname: '', phones: [], emails: [],
       address: {}, birthday: null, notes: '', photo: '', tags: [],
       career: [], school: { name: '', grade: '', class: '', note: '' },
-      abilities: [], health: { conditions: [], allergies: [], notes: '' },
+      abilities: [], hobbies: [], gender: '', bloodGroup: '',
+      handles: Object.assign({}, BLANK_HANDLES),
+      connection: Object.assign({}, BLANK_CONNECTION),
+      health: { conditions: [], allergies: [], notes: '' },
       lastContacted: '', createdAt: now, updatedAt: now
     }, data || {});
     if (!c.school) c.school = { name: '', grade: '', class: '', note: '' };
     if (!c.health) c.health = { conditions: [], allergies: [], notes: '' };
     if (!Array.isArray(c.career)) c.career = [];
     if (!Array.isArray(c.abilities)) c.abilities = [];
+    if (!Array.isArray(c.hobbies)) c.hobbies = [];
+    c.handles = Object.assign({}, BLANK_HANDLES, c.handles && typeof c.handles === 'object' ? c.handles : {});
+    c.connection = Object.assign({}, BLANK_CONNECTION, c.connection && typeof c.connection === 'object' ? c.connection : {});
     c.id = c.id || uid('p');
     state.contacts.push(c);
     commit();
@@ -293,6 +465,9 @@
     });
     // A one-to-one call or message has no meaning without the person.
     state.events = state.events.filter((e) => !(['call', 'message', 'social'].includes(e.type) && !e.people.length));
+    state.contacts.forEach((x) => {
+      if (x.connection && x.connection.via === id) x.connection.via = '';
+    });
     if (state.settings.meId === id) state.settings.meId = null;
     commit();
   }
@@ -653,11 +828,16 @@
 
   function seedSample() {
     if (state.contacts.length) return { error: 'You already have people saved.' };
+    const blankHandles = { viber: '', telegram: '', messenger: '', signal: '', instagram: '' };
+    const handles = (obj) => Object.assign({}, blankHandles, obj || {});
+    const connection = (obj) => Object.assign({ kind: '', place: '', via: '', note: '' }, obj || {});
     const mk = (data, extra) => Object.assign({
       id: uid('p'), first: '', last: '', nickname: '', phones: [], emails: [],
       address: {}, birthday: null, notes: '', photo: '', tags: [],
       career: [], school: { name: '', grade: '', class: '', note: '' },
-      abilities: [], health: { conditions: [], allergies: [], notes: '' },
+      abilities: [], hobbies: [], gender: '', bloodGroup: '',
+      handles: handles(), connection: connection(),
+      health: { conditions: [], allergies: [], notes: '' },
       lastContacted: '', createdAt: Date.now(), updatedAt: Date.now()
     }, data, extra);
 
@@ -724,8 +904,50 @@
       school: { name: 'CEIP San Jacinto', grade: 'Grade 8', class: '8A', note: '' },
       abilities: ['guitar', 'making friends']
     });
+    const sol = mk({
+      first: 'Sol', last: 'Muñoz', birthday: { y: 1982, m: 8, d: 17 },
+      phones: [{ label: 'mobile', number: '+34 655 890 123' }], emails: ['sol@example.com'],
+      address: { city: 'Sevilla', country: 'Spain' }, tags: ['colleague'],
+      career: [{ id: 'j_sol', title: 'Project architect', employer: 'Estudio Sur', from: '2012-04', current: true }],
+      abilities: ['model making', 'calm under pressure'],
+      connection: { kind: 'work', place: 'Estudio Sur', via: '', note: 'Colleague from my own studio.' }
+    });
+    const nadia = mk({
+      first: 'Nadia', last: 'Haddad', birthday: { y: 1986, m: 5, d: 9 },
+      phones: [{ label: 'mobile', number: '+34 677 200 441' }],
+      address: { city: 'Sevilla', country: 'Spain' }, tags: ['colleague'],
+      career: [{ id: 'j_nadia', title: 'Exam invigilator', employer: 'IES Triana', from: '2018-09', current: false }],
+      abilities: ['organising', 'patience'],
+      connection: { kind: 'work', place: 'IES Triana', via: tomas.id, note: 'A colleague from Tomás’s school.' }
+    });
 
-    const all = [rosa, miguel, carmen, elena, tomas, james, priya, maya, noah, leo];
+    const all = [rosa, miguel, carmen, elena, tomas, james, priya, maya, noah, leo, sol, nadia];
+
+    const details = {
+      rosa: { gender: 'female', bloodGroup: 'A+', hobbies: ['gardening', 'baking'], handles: { viber: '+34954221118' } },
+      miguel: { gender: 'male', bloodGroup: 'O+', hobbies: ['woodwork', 'football'] },
+      carmen: { gender: 'female', bloodGroup: 'B+', hobbies: ['knitting', 'crosswords'] },
+      elena: {
+        gender: 'female', bloodGroup: 'A-', hobbies: ['hiking', 'photography'],
+        handles: { viber: '+34622118330', telegram: 'elenadelgado', messenger: 'elena.delgado', instagram: 'elena.delgado' }
+      },
+      tomas: { gender: 'male', bloodGroup: 'O-', hobbies: ['chess', 'history walks'], handles: { telegram: 'tomasdelgado' } },
+      james: { gender: 'male', bloodGroup: 'AB+', hobbies: ['running', 'coffee'], handles: { signal: '+447700900123', telegram: 'jokafor' } },
+      priya: { gender: 'female', bloodGroup: 'B-', hobbies: ['yoga', 'running'], handles: { viber: '+34600111222' } },
+      maya: { gender: 'female', bloodGroup: 'A+', hobbies: ['painting', 'languages'], handles: { instagram: 'maya.okafor' } },
+      noah: { gender: 'male', bloodGroup: 'O+', hobbies: ['football', 'gaming'] },
+      leo: { gender: 'male', bloodGroup: 'A+', hobbies: ['guitar', 'skateboarding'], handles: { telegram: 'leodelgado' } },
+      sol: { gender: 'female', bloodGroup: 'AB-', hobbies: ['hiking', 'photography'], handles: { telegram: 'solmunoz', messenger: 'sol.munoz' } },
+      nadia: { gender: 'female', bloodGroup: 'B-', hobbies: ['pottery', 'walking'], handles: { telegram: 'nadiyah' } }
+    };
+    const byKey = { rosa, miguel, carmen, elena, tomas, james, priya, maya, noah, leo, sol, nadia };
+    Object.keys(details).forEach((key) => {
+      const d = details[key];
+      Object.assign(byKey[key], {
+        gender: d.gender || '', bloodGroup: d.bloodGroup || '',
+        hobbies: d.hobbies || [], handles: handles(d.handles), connection: connection(d.connection || byKey[key].connection)
+      });
+    });
     state.contacts.push(...all);
     const link = (type, a, b) => state.relationships.push({ id: uid('r'), type, a: a.id, b: b.id, note: '', createdAt: Date.now() });
     link('partner', rosa, miguel);
@@ -910,6 +1132,17 @@
     EVENT_TYPES,
     currentJob,
     contactsInPlace,
+    workCircles,
+    circleOf,
+    inCircle,
+    genderLabel,
+    connectionLabel,
+    primaryNumber,
+    appLinks,
+    GENDER_OPTIONS,
+    BLOOD_GROUPS,
+    CONNECTION_OPTIONS,
+    HANDLE_KEYS,
     addMeetup,
     updateMeetup,
     removeMeetup,
