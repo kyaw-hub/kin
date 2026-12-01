@@ -1125,6 +1125,7 @@
     return new Promise((resolve) => {
       let settled = false;
       const kinds = Kin.THANK_KINDS.map((k) => `<option value="${UI().esc(k.value)}">${UI().esc(k.label)}</option>`).join('');
+      const dirs = `<option value="from_me">I gave them</option><option value="from_them">They gave me</option>`;
       UI().sheet({
         title: 'Record special thanks',
         subtitle: Kin.displayName(person),
@@ -1132,6 +1133,8 @@
           <form class="form" id="thanks-form" autocomplete="off" novalidate>
             <label class="field"><span>Kind</span>
               <select name="kind">${kinds}</select></label>
+            <label class="field"><span>Direction</span>
+              <select name="direction">${dirs}</select></label>
             <label class="field"><span>Title</span>
               <input name="title" type="text" placeholder="e.g. Helped with rent, took care of me" /></label>
             <div class="field-grid">
@@ -1149,7 +1152,8 @@
           el.querySelector('[data-save]').addEventListener('click', () => {
             const form = el.querySelector('#thanks-form');
             const get = (n) => (form.querySelector(`[name="${n}"]`) || {}).value || '';
-            const res = Kin.addThank({ personId: person.id, kind: get('kind'), title: get('title'), date: get('date'), note: get('note') });
+            const dir = form.querySelector('[name="direction"]') ? form.querySelector('[name="direction"]').value : 'from_them';
+            const res = Kin.addThank({ personId: person.id, kind: get('kind'), title: get('title'), date: get('date'), note: get('note') }, dir);
             if (res.error) { UI().toast(res.error, { error: true }); return; }
             settled = true;
             close();

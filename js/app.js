@@ -26,7 +26,10 @@
     { re: /^\/add\/?(\?.*)?$/, view: 'addContact', tab: 'people' },
     { re: /^\/join\/?(\?.*)?$/, view: 'join', tab: 'tree' },
     { re: /^\/restore\/?(\?.*)?$/, view: 'restore', tab: 'home' },
-    { re: /^\/insights\/?$/, view: 'insights', tab: 'insights' }
+    { re: /^\/insights\/?$/, view: 'insights', tab: 'insights' },
+    { re: /^\/households\/?$/, view: 'insights', tab: 'households' },
+    { re: /^\/thanks\/?$/, view: 'insights', tab: 'thanks' },
+    { re: /^\/donations\/?$/, view: 'insights', tab: 'donations' }
   ];
 
   /* ---------------------------------------------------------------- header */
@@ -72,14 +75,17 @@
       { id: 'dates', label: 'Dates', icon: 'cake' },
       { id: 'moments', label: 'Moments', icon: 'star' },
       { id: 'activities', label: 'Activities', icon: 'users' },
-      { id: 'insights', label: 'Insights', icon: 'chart' }
+      { id: 'insights', label: 'Insights', icon: 'chart' },
+      { id: 'households', label: 'Households', icon: 'home' },
+      { id: 'thanks', label: 'Special Thanks', icon: 'heart' },
+      { id: 'donations', label: 'Donations', icon: 'gift' }
     ];
     const el = document.getElementById('tabbar');
-    el.innerHTML = tabs.map((t) => `
+    el.innerHTML = `<div class="tab-scroll">${tabs.map((t) => `
       <a class="tab" href="#/${t.id}" data-tab="${t.id}">
         ${UI.icon(t.icon, 22)}
         <span>${t.label}</span>
-      </a>`).join('');
+      </a>`).join('')}</div>`;
   }
 
   function markTab(tab) {

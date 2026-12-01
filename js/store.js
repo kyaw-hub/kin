@@ -63,6 +63,7 @@
     { value: 'care', label: 'Care / support', icon: 'heart' },
     { value: 'favor', label: 'Favor', icon: 'star' },
     { value: 'gift', label: 'Gift given', icon: 'sparkle' },
+    { value: 'donation', label: 'Donation', icon: 'receipt' },
     { value: 'other', label: 'Other', icon: 'sparkle' }
   ];
   const CURRENCIES = ['€', '$', '£', '₹', 'MMK', '฿', '¥', '₩', '₫', '₱', 'RM', 'SGD', 'HK$', 'kr'];
@@ -382,9 +383,9 @@
     }));
 
     s.thanks = Array.isArray(s.thanks) ? s.thanks.filter((t) => t && typeof t === 'object').map((t) => ({
-      id: t.id || uid('th'), personId: t.personId, kind: t.kind || 'help',
+      id: t.id || uid('th'), personId: t.personId, kind: t.kind || 'help', amount: t.amount || 0,
       title: String(t.title || '').slice(0, 120), date: String(t.date || '').slice(0, 10),
-      note: String(t.note || '').slice(0, 200), createdAt: t.createdAt || Date.now()
+      note: String(t.note || '').slice(0, 200), direction: t.direction || 'receiver', createdAt: t.createdAt || Date.now()
     })) : [];
     s.households = Array.isArray(s.households) ? s.households.filter((h) => h && typeof h === 'object').map((h) => ({
       id: h.id || uid('hh'), name: String(h.name || '').slice(0, 80),
@@ -956,14 +957,24 @@
     return { id: uid('th'), personId: '', kind: 'money_help', title: '', date: todayYMD(), note: '', createdAt: Date.now() };
   }
 
-  function addThank(data) {
+  function addThank(data, direction) {
     const t = Object.assign({}, blankThank(), data || {});
-    if (!getContact(t.personId)) return { error: 'Pick a person first.' };
+    if (t.personId && !getContact(t.personId)) return { error: 'Pick a person first.' };
     t.kind = THANK_KINDS.some((k) => k.value === t.kind) ? t.kind : 'other';
     t.title = String(t.title || '').slice(0, 120);
     t.date = parseYMD(t.date) ? t.date : todayYMD();
     t.note = String(t.note || '').slice(0, 200);
+    t.direction = direction || 'receiver'; // who receives the help
     t.id = t.id || uid('th');
+    state.thanks.push(t);
+    commit();
+    return { thank: t };
+  }
+
+  function donate(amount, note, direction = 'from_me', personId = '') {
+    const t = Object.assign({}, blankThank(), { amount: round2(Number(amount)), kind: 'donation', title: '', date: todayYMD(), note: String(note || '').slice(0,200), direction, personId });
+    if (!getContact(t.personId)) return { error: 'Pick a person first.' };
+    t.id = t.id || uid('d');
     state.thanks.push(t);
     commit();
     return { thank: t };
@@ -1868,6 +1879,7 @@
     deleteThank,
     getThank,
     thanksSummary,
+    donate,
     addHousehold,
     updateHousehold,
     deleteHousehold,
