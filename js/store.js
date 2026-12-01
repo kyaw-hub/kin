@@ -5,7 +5,7 @@
   const IDB_NAME = 'kin-db';
   const IDB_STORE = 'kv';
   const LS_KEY = 'kin-state-v1';
-  const SCHEMA = 7;
+  const SCHEMA = 8;
 
   const ACTIVITY_CATEGORIES = [
     { value: 'sport', label: 'Sport', emoji: '⚽' },
@@ -58,6 +58,13 @@
   ];
   const BLANK_HANDLES = { viber: '', telegram: '', messenger: '', signal: '', instagram: '' };
   const BLANK_CONNECTION = { kind: '', place: '', via: '', note: '' };
+  const THANK_KINDS = [
+    { value: 'money_help', label: 'Money help', icon: 'coins' },
+    { value: 'care', label: 'Care / support', icon: 'heart' },
+    { value: 'favor', label: 'Favor', icon: 'star' },
+    { value: 'gift', label: 'Gift given', icon: 'sparkle' },
+    { value: 'other', label: 'Other', icon: 'sparkle' }
+  ];
   const CURRENCIES = ['€', '$', '£', '₹', 'MMK', '฿', '¥', '₩', '₫', '₱', 'RM', 'SGD', 'HK$', 'kr'];
 
   let state = null;
@@ -101,6 +108,8 @@
       activities: [],
       debts: [],
       expenses: [],
+      thanks: [],
+      households: [],
       updatedAt: Date.now()
     };
   }
@@ -372,6 +381,17 @@
       updatedAt: x.updatedAt || x.createdAt || Date.now()
     }));
 
+    s.thanks = Array.isArray(s.thanks) ? s.thanks.filter((t) => t && typeof t === 'object').map((t) => ({
+      id: t.id || uid('th'), personId: t.personId, kind: t.kind || 'help',
+      title: String(t.title || '').slice(0, 120), date: String(t.date || '').slice(0, 10),
+      note: String(t.note || '').slice(0, 200), createdAt: t.createdAt || Date.now()
+    })) : [];
+    s.households = Array.isArray(s.households) ? s.households.filter((h) => h && typeof h === 'object').map((h) => ({
+      id: h.id || uid('hh'), name: String(h.name || '').slice(0, 80),
+      address: h.address && typeof h.address === 'object' ? h.address : {},
+      people: Array.isArray(h.people) ? h.people.filter((x) => ids.has(x)) : [],
+      createdAt: h.createdAt || Date.now()
+    })) : [];
     if (s.settings.meId && !ids.has(s.settings.meId)) s.settings.meId = null;
     return s;
   }
@@ -930,6 +950,108 @@
     return { lent: round2(lent), borrowed: round2(borrowed), given: round2(given), net: round2(lent - borrowed) };
   }
 
+  /* --------------------------------------------------------- special thanks */
+
+  function blankThank() {
+    return { id: uid('th'), personId: '', kind: 'money_help', title: '', date: todayYMD(), note: '', createdAt: Date.now() };
+  }
+
+  function addThank(data) {
+    const t = Object.assign({}, blankThank(), data || {});
+    if (!getContact(t.personId)) return { error: 'Pick a person first.' };
+    t.kind = THANK_KINDS.some((k) => k.value === t.kind) ? t.kind : 'other';
+    t.title = String(t.title || '').slice(0, 120);
+    t.date = parseYMD(t.date) ? t.date : todayYMD();
+    t.note = String(t.note || '').slice(0, 200);
+    t.id = t.id || uid('th');
+    state.thanks.push(t);
+    commit();
+    return { thank: t };
+  }
+
+  function updateThank(id, patch) {
+    const t = state.thanks.find((x) => x.id === id);
+    if (!t) return null;
+    Object.assign(t, patch);
+    commit();
+    return t;
+  }
+
+  function deleteThank(id) {
+    state.thanks = state.thanks.filter((t) => t.id !== id);
+    commit();
+  }
+
+  function getThank(id) { return state.thanks.find((t) => t.id === id) || null; }
+
+  function thanks(personId) {
+    return (personId ? state.thanks.filter((t) => t.personId === personId) : state.thanks).slice().sort((a,b) => String(b.date).localeCompare(String(a.date)));
+  }
+
+  function thanksSummary() {
+    const byKind = {};
+    state.thanks.forEach((t) => { byKind[t.kind] = (byKind[t.kind] || 0) + 1; });
+    return { total: state.thanks.length, byKind };
+  }
+
+  /* --------------------------------------------------------- households */
+
+  function blankHousehold() {
+    return { id: uid('hh'), name: '', address: {}, people: [], createdAt: Date.now() };
+  }
+
+  function addHousehold(data) {
+    const h = Object.assign({}, blankHousehold(), data || {});
+    h.name = String(h.name || '').slice(0, 80);
+    h.address = h.address && typeof h.address === 'object' ? h.address : {};
+    h.people = Array.isArray(h.people) ? h.people : [];
+    h.id = h.id || uid('hh');
+    state.households.push(h);
+    commit();
+    return { household: h };
+  }
+
+  function updateHousehold(id, patch) {
+    const h = state.households.find((x) => x.id === id);
+    if (!h) return null;
+    Object.assign(h, patch);
+    if (patch.address && typeof patch.address === 'object') h.address = patch.address;
+    if (Array.isArray(patch.people)) h.people = patch.people;
+    commit();
+    return h;
+  }
+
+  function deleteHousehold(id) {
+    state.households = state.households.filter((h) => h.id !== id);
+    commit();
+  }
+
+  function getHousehold(id) { return state.households.find((h) => h.id === id) || null; }
+
+  function households() { return state.households.slice(); }
+
+  function householdOf(personId) {
+    return state.households.find((h) => h.people.includes(personId)) || null;
+  }
+
+  function peopleAtAddress(address) {
+    if (!address) return [];
+    const key = Object.values(address).filter(Boolean).join('|').toLowerCase();
+    if (!key) return [];
+    return state.contacts.filter((c) => {
+      const k = Object.values(c.address || {}).filter(Boolean).join('|').toLowerCase();
+      return k === key;
+    });
+  }
+
+  function visitHousehold(householdId, date, note, people) {
+    const h = getHousehold(householdId);
+    if (!h) return { error: 'Household not found.' };
+    const attendees = (people && people.length) ? people : h.people;
+    const e = addEvent({ type: 'visit', title: 'Visit ' + h.name, date, place: h.address.city || h.address.street || 'their home', people: attendees, notes: note || 'Visited household' });
+    return e;
+  }
+
   /* --------------------------------------------------------- relationships */
 
   function getRelationships() { return state.relationships; }
@@ -1290,6 +1412,14 @@
       const expIds = new Set(state.expenses.map((x) => x.id));
       (next.expenses || []).forEach((x) => {
         if (!expIds.has(x.id)) state.expenses.push(x);
+      });
+      const thIds = new Set(next.thanks.map((t) => t.id || 'th'));
+      (next.thanks || []).forEach((t) => {
+        if (!thIds.has(t.id)) state.thanks.push(t);
+      });
+      const hhIds = new Set(next.households.map((h) => h.id || 'hh'));
+      (next.households || []).forEach((h) => {
+        if (!hhIds.has(h.id)) state.households.push(h);
       });
       if (!state.settings.meId && next.settings.meId) state.settings.meId = next.settings.meId;
     } else {
@@ -1718,6 +1848,7 @@
     deleteActivity,
     nextActivityDate,
     ACTIVITY_CATEGORIES,
+    THANK_KINDS,
     DAYS,
     ATTEND_STATUS,
     CURRENCIES,
@@ -1728,6 +1859,21 @@
     updateDebt,
     deleteDebt,
     settleDebt,
+    thanks,
+    householdOf,
+    peopleAtAddress,
+    visitHousehold,
+    addThank,
+    updateThank,
+    deleteThank,
+    getThank,
+    thanksSummary,
+    addHousehold,
+    updateHousehold,
+    deleteHousehold,
+    getHousehold,
+    households,
+    seedSample,
     debtRemaining,
     repayDebt,
     removeRepayment,

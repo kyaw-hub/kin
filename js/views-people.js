@@ -301,7 +301,8 @@
         { icon: 'edit', label: 'Edit', onClick: () => openContactForm(c) },
         { icon: 'share', label: 'Share contact', onClick: () => Kin.share.contact(c) },
         { icon: 'qr', label: 'QR code', onClick: () => Kin.share.contactQR(c) },
-        { icon: 'link', label: 'Add link', onClick: () => chooseRelation(c) }
+        { icon: 'link', label: 'Add link', onClick: () => chooseRelation(c) },
+        { icon: 'heart', label: 'Record special thanks', onClick: () => Kin.openSpecialThanks(c) }
       ]
     });
 
@@ -1118,4 +1119,48 @@
   Kin.openContactForm = openContactForm;
   Kin.openApps = openApps;
   Kin.views.personForm = openContactForm;
+
+  /* ----------------------------------------------------- special thanks */
+  function openSpecialThanks(person) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const kinds = Kin.THANK_KINDS.map((k) => `<option value="${UI().esc(k.value)}">${UI().esc(k.label)}</option>`).join('');
+      UI().sheet({
+        title: 'Record special thanks',
+        subtitle: Kin.displayName(person),
+        body: `
+          <form class="form" id="thanks-form" autocomplete="off" novalidate>
+            <label class="field"><span>Kind</span>
+              <select name="kind">${kinds}</select></label>
+            <label class="field"><span>Title</span>
+              <input name="title" type="text" placeholder="e.g. Helped with rent, took care of me" /></label>
+            <div class="field-grid">
+              <label class="field"><span>Date</span><input name="date" type="date" value="${Kin.todayYMD()}" /></label>
+            </div>
+            <label class="field"><span>Note</span>
+              <textarea name="note" rows="2" placeholder="What happened?"></textarea></label>
+            <p class="privacy-note">${UI().icon('info', 13)} Thanks are recorded for the story — they don't create any debt.</p>
+          </form>`,
+        footer: `
+          <button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
+          <button class="btn btn-primary" type="button" data-save>${UI().icon('check', 18)} Save</button>`,
+        onMount(el, close) {
+          el.querySelector('[data-cancel]').addEventListener('click', () => close());
+          el.querySelector('[data-save]').addEventListener('click', () => {
+            const form = el.querySelector('#thanks-form');
+            const get = (n) => (form.querySelector(`[name="${n}"]`) || {}).value || '';
+            const res = Kin.addThank({ personId: person.id, kind: get('kind'), title: get('title'), date: get('date'), note: get('note') });
+            if (res.error) { UI().toast(res.error, { error: true }); return; }
+            settled = true;
+            close();
+            UI().toast('Special thanks recorded');
+            resolve(res.thank);
+          });
+        },
+        onClose() { if (!settled) resolve(null); }
+      });
+    });
+  }
+
+  Kin.openSpecialThanks = openSpecialThanks;
 })(window);
