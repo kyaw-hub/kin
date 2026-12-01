@@ -344,6 +344,22 @@
     const net = Kin.personMoney(c.id);
     const debts = Kin.debts().filter((d) => d.personId === c.id && !d.settled);
     const shared = Kin.expenses('').filter((x) => !x.settled && (x.paidBy === c.id || (x.splitAmong || []).includes(c.id)));
+    const allDebts = Kin.debts().filter((d) => d.personId === c.id);
+    const thanks = (Kin.thanks && Kin.thanks(c.id)) || [];
+
+    // Build full transaction history: debts (settled + active), repayments, shared expenses, thanks
+    const tx = [];
+    allDebts.forEach((d) => {
+      tx.push({ kind: 'debt', label: d.direction === 'out' ? 'Lent' : d.direction === 'in' ? 'Borrowed' : 'Gift', amount: d.amount, date: d.date, direction: d.direction, settled: d.settled, note: d.note, id: d.id });
+      (d.repayments || []).forEach((r) => tx.push({ kind: 'repayment', label: 'Repayment', amount: r.amount, date: r.date, direction: 'in', note: r.note, id: r.id, parent: d.id }));
+    });
+    shared.forEach((x) => tx.push({ kind: 'expense', label: x.title, amount: x.amount, date: x.date, settled: x.settled, note: x.note, id: x.id }));
+    thanks.forEach((t) => {
+      const k = Kin.THANK_KINDS.find((tk) => tk.value === t.kind) || { label: 'Thanks', icon: 'sparkle' };
+      tx.push({ kind: 'thank', label: t.title || k.label, amount: t.amount || null, date: t.date, direction: t.direction || 'receiver', kindIcon: k.icon, note: t.note, id: t.id });
+    });
+    tx.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const recentTx = tx.slice(0, 12);
 
     const balChip = net > 0
       ? `<span class="chip chip-accent chip-sm">${UI().esc(Kin.displayName(c))} owes you ${UI().esc(Kin.money(net))}</span>`
@@ -351,12 +367,39 @@
         ? `<span class="chip chip-warm chip-sm">You owe ${UI().esc(Kin.money(-net))}</span>`
         : `<span class="chip chip-sm">All settled up</span>`;
 
+    const txRows = recentTx.length ? recentTx.map((t) => {
+      let icon = 'coins'; let cls = 'muted'; let dirText = '';
+      if (t.kind === 'debt') {
+        icon = t.direction === 'out' ? 'arrowUpRight' : t.direction === 'in' ? 'arrowDownLeft' : 'heart';
+        cls = t.direction === 'out' ? 'money-pos' : t.direction === 'in' ? 'money-neg' : 'warm';
+        dirText = t.settled ? ' settled' : '';
+      } else if (t.kind === 'repayment') {
+        icon = 'repeat'; cls = 'money-pos'; dirText = ' · repaid';
+      } else if (t.kind === 'expense') {
+        icon = 'receipt'; cls = 'muted'; dirText = t.settled ? ' settled' : '';
+      } else if (t.kind === 'thank') {
+        icon = t.kindIcon || 'sparkle'; cls = 'warm';
+        const dmap = { from_me: ' · I gave', from_them: ' · they gave' };
+        dirText = dmap[t.direction] || '';
+      }
+      const amt = t.amount != null ? ` · ${UI().esc(Kin.money(t.amount))}` : '';
+      return `
+        <div class="row">
+          <span class="row-icon small-icon">${UI().icon(icon, 16)}</span>
+          <span class="row-main">
+            <span class="row-title">${UI().esc(t.label)}${amt}</span>
+            <span class="row-sub">${UI().esc(t.date)}${dirText}${t.note ? ` · ${UI().esc(t.note)}` : ''}</span>
+          </span>
+        </div>`;
+    }).join('') : `<p class="muted small pad">No transactions with ${UI().esc(c.first || 'them')} yet. Lend, borrow, split an expense, or record a special thanks.</p>`;
+
     return `
       <section class="card">
         <div class="section-head">
           <h3 class="card-title">${UI().icon('coins', 15)} Money</h3>
           ${balChip}
         </div>
+
         ${debts.length ? `<div class="list">${debts.map((d) => `
           <div class="row">
             <span class="row-icon">${UI().icon(d.direction === 'out' ? 'arrowUpRight' : 'arrowDownLeft', 20)}</span>
@@ -369,6 +412,15 @@
             <button class="icon-btn sm" type="button" data-del-debt="${UI().esc(d.id)}" aria-label="Delete entry">${UI().icon('trash', 16)}</button>
           </div>`).join('')}</div>`
           : `<p class="muted small pad">No money lent or borrowed with ${UI().esc(c.first || 'them')} yet.</p>`}
+
+        <section class="card" style="margin-top:12px">
+          <div class="section-head">
+            <h3 class="card-title">${UI().icon('clock', 15)} Transaction history</h3>
+            <span class="muted small" style="color:var(--muted)">${recentTx.length} recent</span>
+          </div>
+          ${txRows}
+        </section>
+
         ${shared.length ? `<div class="chip-line" style="padding:0 16px 8px">
           <span class="chip-label">Shared expenses</span>
           ${shared.slice(0, 4).map((x) => {

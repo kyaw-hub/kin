@@ -15,6 +15,24 @@
     return k ? k.label : kind;
   };
 
+  // Money flow chart rows
+  const moneyChart = (lent, borrowed, given) => {
+    const max = Math.max(lent, borrowed, given, 1);
+    const rows = [
+      { val: lent, label: 'Lent', color: 'var(--accent)', cls: 'money-pos' },
+      { val: borrowed, label: 'Borrowed', color: 'var(--danger)', cls: 'money-neg' },
+      { val: given, label: 'Gifts', color: 'var(--warm)', cls: 'warm' }
+    ];
+    return rows.map((b) => `
+      <div class="chart-row">
+        <span class="k">${b.label}</span>
+        <div class="chart-track">
+          <div class="chart-fill" style="width:${(b.val / max) * 100}%"></div>
+        </div>
+        <span class="v">${UI().esc(Kin.money(b.val))}</span>
+      </div>`).join('');
+  };
+
   Kin.views.insights = function (root) {
     const s = Kin.state();
     const summary = Kin.moneySummary();
@@ -84,6 +102,10 @@
           ${tile('Borrowed', UI().esc(Kin.money(summary.borrowed)), 'money-neg')}
           ${tile('Gifts given', UI().esc(Kin.money(summary.given)), 'warm')}
           ${tile('Net', UI().esc(Kin.money(summary.net)), summary.net >= 0 ? 'money-pos' : 'money-neg')}
+        </div>
+        <div class="chart-wrap pad">
+          <div class="chart-title">${UI().icon('chart', 14)} Money flow — where your money goes</div>
+          <div class="chart-inner">${moneyChart(summary.lent, summary.borrowed, summary.given)}</div>
         </div>
         ${balances.length ? `<div class="list">${balances.map(({ c, net }) => `
           <a class="row row-link" href="#/person/${encodeURIComponent(c.id)}">
@@ -169,13 +191,15 @@
             ${recentThanks.map((t) => {
               const c = Kin.getContact(t.personId);
               const k = Kin.THANK_KINDS.find((x) => x.value === t.kind) || { icon: 'sparkle', label: t.kind };
+              const dirLabel = t.direction === 'from_me' ? '· I gave' : t.direction === 'from_them' ? '· they gave' : '';
               return `
                 <div class="row">
                   ${UI().avatar(c, 36)}
                   <span class="row-main">
                     <span class="row-title">${UI().icon(k.icon, 14)} ${UI().esc(t.title || k.label)}</span>
-                    <span class="row-sub">${c ? UI().esc(Kin.displayName(c)) : 'Unknown'} · ${UI().esc(t.date)}${t.note ? ` · ${UI().esc(t.note)}` : ''}</span>
+                    <span class="row-sub">${c ? UI().esc(Kin.displayName(c)) : 'Unknown'} · ${UI().esc(t.date)}${t.note ? ` · ${UI().esc(t.note)}` : ''}${dirLabel ? ` · ${dirLabel}` : ''}</span>
                   </span>
+                  <span class="row-cta">${t.amount ? UI().esc(Kin.money(t.amount)) : ''}</span>
                 </div>`;
             }).join('')}
           </div>

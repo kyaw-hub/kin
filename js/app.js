@@ -27,7 +27,8 @@
     { re: /^\/join\/?(\?.*)?$/, view: 'join', tab: 'tree' },
     { re: /^\/restore\/?(\?.*)?$/, view: 'restore', tab: 'home' },
     { re: /^\/insights\/?$/, view: 'insights', tab: 'insights' },
-    { re: /^\/households\/?$/, view: 'insights', tab: 'households' },
+    { re: /^\/households\/?$/, view: 'household', tab: 'households' },
+    { re: /^\/household\/(.+?)\/?$/, view: 'household', tab: 'households' },
     { re: /^\/thanks\/?$/, view: 'insights', tab: 'thanks' },
     { re: /^\/donations\/?$/, view: 'insights', tab: 'donations' }
   ];
