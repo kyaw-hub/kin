@@ -159,6 +159,11 @@
       return;
     }
 
+    // Ask the browser not to evict Kin's on-device storage under pressure.
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+
     applyTheme();
     render(true);
 

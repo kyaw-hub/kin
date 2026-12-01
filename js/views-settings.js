@@ -76,6 +76,7 @@
         <p class="muted small">Everything lives on this device only — including health notes and contact history. Export a backup file now and then, or before switching phones.</p>
         <div class="stack">
           <button class="btn btn-ghost" type="button" data-export-json>${UI().icon('download', 18)} Export backup (.json)</button>
+          <button class="btn btn-ghost" type="button" data-share-backup>${UI().icon('send', 18)} Share / Save backup</button>
           <button class="btn btn-ghost" type="button" data-import-json>${UI().icon('upload', 18)} Restore from backup</button>
           <button class="btn btn-ghost" type="button" data-export-ics>${UI().icon('calendar', 18)} Export birthdays (.ics)</button>
           <input type="file" id="import-input" accept="application/json,.json" hidden />
@@ -99,6 +100,7 @@
         <div class="kv"><span>Saved</span><span>${UI().esc(counts)}</span></div>
         <div class="kv"><span>Storage</span><span>${Kin.storageMode() === 'idb' ? 'On device (IndexedDB)' : Kin.storageMode() === 'local' ? 'On device (browser storage)' : 'Temporary (memory only)'}</span></div>
         <div class="kv"><span>Last change</span><span>${new Date(s.updatedAt).toLocaleString()}</span></div>
+        <div class="kv"><span>Last backed up</span><span>${s.settings.lastBackupAt ? new Date(s.settings.lastBackupAt).toLocaleString() : 'Never'}</span></div>
       </section>
 
       <section class="card card-plain">
@@ -142,7 +144,34 @@
 
     root.querySelector('[data-export-json]').addEventListener('click', () => {
       const stamp = new Date().toISOString().slice(0, 10);
-      UI().downloadFile(`kin-backup-${stamp}.json`, JSON.stringify(Kin.exportData(), null, 2));
+      const data = JSON.stringify(Kin.exportData(), null, 2);
+      UI().downloadFile(`kin-backup-${stamp}.json`, data);
+      Kin.setSettings({ lastBackupAt: Date.now() });
+      UI().toast('Backup file saved');
+    });
+
+    root.querySelector('[data-share-backup]').addEventListener('click', async () => {
+      const stamp = new Date().toISOString().slice(0, 10);
+      const filename = `kin-backup-${stamp}.json`;
+      const data = JSON.stringify(Kin.exportData(), null, 2);
+      Kin.setSettings({ lastBackupAt: Date.now() });
+
+      if (navigator.share) {
+        try {
+          const file = new File([data], filename, { type: 'application/json' });
+          await navigator.share({
+            files: [file],
+            title: 'Kin backup',
+            text: `Kin family backup (${new Date().toLocaleDateString()})`
+          });
+          UI().toast('Backup shared');
+          return;
+        } catch (e) {
+          // Share cancelled or unavailable — fall through to download.
+        }
+      }
+
+      UI().downloadFile(filename, data);
       UI().toast('Backup file saved');
     });
 
