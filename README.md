@@ -2,9 +2,10 @@
 
 A private, installable web app for keeping up with the people who matter:
 phone numbers, addresses, jobs and school, gender and blood group, hobbies,
-extended family, friendships, birthdays, the visits and trips you share — and a
-history of calls and messages. Call or message people directly in Viber,
-Telegram, Messenger, WhatsApp, Signal or Instagram.
+extended family, friendships, birthdays, the visits and trips you share — a
+history of calls and messages, and the regular group activities you organise.
+Call or message people directly in Viber, Telegram, Messenger, WhatsApp,
+Signal or Instagram.
 
 Everything is stored **on the device**. No account, no server, no tracking.
 
@@ -72,6 +73,14 @@ people you know in that city and links straight to the planner.
 - On an existing trip, Kin suggests people who live in that city and adds them
   with one tap (and creates a meetup for them)
 
+**Activities**
+- Regular group get-togethers: Saturday football, a monthly hike, occasional golf
+- Usual day (or flexible/occasional), usual time and the people who normally join
+- **Log a session** with date, place, notes and per-person attendance
+  (attending / busy / maybe) — plus one-off extra guests
+- Open invitations let anyone see and join a session
+- Each session lands in Moments and on the person's History tab
+
 **Catch up**
 - Any visit, trip, event, call, message or social catch-up counts as being in
   touch
@@ -81,6 +90,9 @@ people you know in that city and links straight to the planner.
 **Data**
 - Automatic saving to IndexedDB (falls back to localStorage)
 - JSON backup export / restore (replace or merge, migrates older backups)
+- **Optional Google Drive backup** — save a copy to your own Drive and restore
+  from it later. Uses a free Google OAuth client ID you create once (Settings
+  has the steps); Kin only sees the “Kin backups” folder it creates
 - “Explore a sample family” to try everything before entering your own data
 
 ---
@@ -132,11 +144,13 @@ kin/
 ├── manifest.webmanifest    PWA manifest
 ├── sw.js                   offline cache (bump CACHE on release)
 ├── js/
-│   ├── store.js            state, IndexedDB, relationships, events, meetups, ICS
+│   ├── store.js            state, IndexedDB, relationships, events, activities, ICS
 │   ├── ui.js               icons, sheets, pickers, toasts, avatars, formatting
+│   ├── drive.js            optional Google Drive backup (client-side OAuth)
 │   ├── views-home.js       dashboard + catch-up list
 │   ├── views-moments.js    visits / trips / events / calls: list, detail, editors
 │   ├── views-plan.js       trip planner (city → people → meetups)
+│   ├── views-activities.js regular group activities + session attendance
 │   ├── views-people.js     list, person detail with tabs, editor, job editor
 │   ├── views-tree.js       immediate & extended family tree
 │   ├── views-dates.js      birthdays and calendar export
@@ -150,7 +164,7 @@ kin/
 
 ```js
 {
-  schema: 4,
+  schema: 5,
   contacts: [{
     id, first, last, nickname,
     phones: [{ label, number }], emails: [],
@@ -170,26 +184,40 @@ kin/
   }],
   relationships: [{ id, type: 'parent' | 'partner' | 'sibling' | 'friend', a, b }],
   events: [{
-    id, type: 'visit' | 'trip' | 'event' | 'call' | 'message' | 'social',
+    id, type: 'visit' | 'trip' | 'event' | 'call' | 'message' | 'social' | 'activity',
     title, date: 'YYYY-MM-DD', endDate: 'YYYY-MM-DD' | '',
     place, notes, people: [contactId],
     direction: 'in' | 'out' | '',
     via: 'WhatsApp' | 'SMS' | 'Instagram' | ...,
+    activityId: activityId | '',            // for type 'activity'
+    openInvitation: boolean,                 // anyone can join
+    attendance: [{ personId, status: 'attending' | 'busy' | 'maybe', note }],
     meetups: [{ id, date, people: [contactId], place, note }]
   }],
-  settings: { theme, sort, meId, reminderDays, catchUpDays, showCatchUp }
+  activities: [{
+    id, name, category: 'sport' | 'outdoor' | 'meal' | 'culture' | 'other',
+    usualDay: 0-6 | -1 (flexible), usualTime: 'HH:MM',
+    usualPeople: [contactId], active: boolean, lastHeld: 'YYYY-MM-DD' | ''
+  }],
+  settings: { theme, sort, meId, reminderDays, catchUpDays, showCatchUp, driveClientId }
 }
 ```
 
 `type: 'parent'` means **a is the parent of b**. Partner, sibling and friend are
 symmetric. Older backups migrate cleanly: schema 1 gains `events`; schema 2 adds
 `direction`, `via` and `meetups` plus career, school, abilities and health;
-schema 3 adds gender, blood group, hobbies, app handles and connection details.
+schema 3 adds gender, blood group, hobbies, app handles and connection details;
+schema 5 adds activities, session attendance and the Drive client ID.
 
 ---
 
 ## Version history
 
+- **5.0** — Regular group **activities** (weekly football, monthly hikes,
+  occasional golf) with usual people, session logging and per-person attendance
+  (attending / busy / maybe), open invitations, and an Activities tab (schema 5);
+  optional **Google Drive backup** — save and restore from your own Drive with a
+  free client-side Google OAuth client ID.
 - **4.0** — Gender, blood group and hobbies; direct Viber / Telegram /
   Messenger / WhatsApp / Signal / Instagram message and call links; “How you
   know them” with workplace and the person you were introduced through; People

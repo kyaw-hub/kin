@@ -1,5 +1,5 @@
 /* Kin — offline app shell */
-const CACHE = 'kin-shell-v4';
+const CACHE = 'kin-shell-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -7,8 +7,10 @@ const ASSETS = [
   './manifest.webmanifest',
   './js/store.js',
   './js/ui.js',
+  './js/drive.js',
   './js/views-moments.js',
   './js/views-plan.js',
+  './js/views-activities.js',
   './js/views-people.js',
   './js/views-tree.js',
   './js/views-dates.js',

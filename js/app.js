@@ -20,7 +20,9 @@
     { re: /^\/plan\/?$/, view: 'plan', tab: 'moments' },
     { re: /^\/plan\/(.+?)\/?$/, view: 'plan', tab: 'moments' },
     { re: /^\/catchup\/?$/, view: 'catchup', tab: 'home' },
-    { re: /^\/settings\/?$/, view: 'settings', tab: 'home' }
+    { re: /^\/settings\/?$/, view: 'settings', tab: 'home' },
+    { re: /^\/activities\/?$/, view: 'activities', tab: 'moments' },
+    { re: /^\/activity\/(.+?)\/?$/, view: 'activity', tab: 'moments' }
   ];
 
   /* ---------------------------------------------------------------- header */
@@ -64,7 +66,8 @@
       { id: 'people', label: 'People', icon: 'people' },
       { id: 'tree', label: 'Tree', icon: 'tree' },
       { id: 'dates', label: 'Dates', icon: 'cake' },
-      { id: 'moments', label: 'Moments', icon: 'star' }
+      { id: 'moments', label: 'Moments', icon: 'star' },
+      { id: 'activities', label: 'Activities', icon: 'users' }
     ];
     const el = document.getElementById('tabbar');
     el.innerHTML = tabs.map((t) => `

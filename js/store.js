@@ -5,7 +5,23 @@
   const IDB_NAME = 'kin-db';
   const IDB_STORE = 'kv';
   const LS_KEY = 'kin-state-v1';
-  const SCHEMA = 4;
+  const SCHEMA = 5;
+
+  const ACTIVITY_CATEGORIES = [
+    { value: 'sport', label: 'Sport', emoji: '⚽' },
+    { value: 'outdoor', label: 'Outdoor', emoji: '🏔️' },
+    { value: 'food', label: 'Food & drink', emoji: '🍽️' },
+    { value: 'game', label: 'Game', emoji: '🎲' },
+    { value: 'other', label: 'Other', emoji: '💬' }
+  ];
+
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  const ATTEND_STATUS = [
+    { value: 'attending', label: 'Attending', color: '#2f6f5e' },
+    { value: 'busy', label: 'Busy / can’t make it', color: '#b0433a' },
+    { value: 'maybe', label: 'Maybe', color: '#9c7a2e' }
+  ];
 
   const GENDER_OPTIONS = [
     { value: 'female', label: 'Female' },
@@ -64,6 +80,7 @@
         theme: 'system', reminderDays: 14, meId: null, sort: 'first',
         catchUpDays: 60, showCatchUp: true, lastBackupAt: null
       },
+      activities: [],
       updatedAt: Date.now()
     };
   }
@@ -227,6 +244,7 @@
     });
 
     const ids = new Set(s.contacts.map((c) => c.id));
+    const actIds = new Set(s.activities.map((a) => a.id));
     s.contacts.forEach((c) => {
       if (c.connection.via && (c.connection.via === c.id || !ids.has(c.connection.via))) c.connection.via = '';
     });
@@ -235,9 +253,23 @@
       ['parent', 'partner', 'sibling', 'friend'].includes(r.type)
     ).map((r) => ({ id: r.id || uid('r'), type: r.type, a: r.a, b: r.b, note: r.note || '', createdAt: r.createdAt || Date.now() }));
 
+    s.activities = Array.isArray(s.activities) ? s.activities : [];
+    s.activities = s.activities.filter((a) => a && typeof a === 'object').map((a) => ({
+      id: a.id || uid('a'),
+      name: String(a.name || '').slice(0, 80),
+      category: ACTIVITY_CATEGORIES.some((o) => o.value === a.category) ? a.category : 'other',
+      usualDay: Number.isInteger(a.usualDay) && a.usualDay >= 0 && a.usualDay <= 6 ? a.usualDay : -1,
+      usualTime: String(a.usualTime || ''),
+      usualPeople: Array.isArray(a.usualPeople) ? a.usualPeople.filter((p) => ids.has(p)) : [],
+      active: !!a.active,
+      lastHeld: a.lastHeld || '',
+      createdAt: a.createdAt || Date.now(),
+      updatedAt: a.updatedAt || a.createdAt
+    }));
+
     s.events = s.events.filter((e) => e && typeof e === 'object').map((e) => ({
       id: e.id || uid('e'),
-      type: ['visit', 'trip', 'event', 'call', 'message', 'social'].includes(e.type) ? e.type : 'event',
+      type: ['visit', 'trip', 'event', 'call', 'message', 'social', 'activity'].includes(e.type) ? e.type : 'event',
       title: String(e.title || '').slice(0, 120),
       date: parseYMD(e.date) ? e.date : todayYMD(),
       endDate: parseYMD(e.endDate) && parseYMD(e.endDate) >= parseYMD(e.date) ? e.endDate : '',
@@ -246,6 +278,13 @@
       people: Array.isArray(e.people) ? e.people.filter((p) => ids.has(p)) : [],
       direction: e.direction === 'in' || e.direction === 'out' ? e.direction : '',
       via: String(e.via || ''),
+      activityId: e.activityId && actIds.has(e.activityId) ? e.activityId : '',
+      attendance: Array.isArray(e.attendance) ? e.attendance.filter((att) => att && ids.has(att.personId)).map((att) => ({
+        personId: att.personId,
+        status: ['attending', 'busy', 'maybe'].includes(att.status) ? att.status : 'attending',
+        note: String(att.note || '')
+      })) : [],
+      openInvitation: !!e.openInvitation,
       meetups: Array.isArray(e.meetups) ? e.meetups.filter((m) => m && parseYMD(m.date)).map((m) => ({
         id: m.id || uid('m'),
         date: m.date,
@@ -468,8 +507,58 @@
     state.contacts.forEach((x) => {
       if (x.connection && x.connection.via === id) x.connection.via = '';
     });
+    state.activities.forEach((a) => {
+      a.usualPeople = (a.usualPeople || []).filter((p) => p !== id);
+    });
     if (state.settings.meId === id) state.settings.meId = null;
     commit();
+  }
+
+  /* -------------------------------------------------------------- activities */
+
+  function blankActivity() {
+    return {
+      id: uid('a'), name: '', category: 'other', usualDay: -1, usualTime: '',
+      usualPeople: [], active: true, lastHeld: '', createdAt: Date.now(), updatedAt: Date.now()
+    };
+  }
+
+  function addActivity(data) {
+    const now = Date.now();
+    const a = Object.assign({}, blankActivity(), data || {}, { id: data && data.id ? data.id : uid('a'), createdAt: now, updatedAt: now });
+    a.usualPeople = Array.isArray(a.usualPeople) ? a.usualPeople : [];
+    state.activities.push(a);
+    commit();
+    return a;
+  }
+
+  function updateActivity(id, patch) {
+    const a = state.activities.find((x) => x.id === id);
+    if (!a) return null;
+    Object.assign(a, patch, { updatedAt: Date.now() });
+    commit();
+    return a;
+  }
+
+  function deleteActivity(id) {
+    state.activities = state.activities.filter((a) => a.id !== id);
+    // Unlink events from this activity but keep the events themselves.
+    state.events.forEach((e) => { if (e.activityId === id) e.activityId = ''; });
+    commit();
+  }
+
+  function getActivity(id) { return state.activities.find((a) => a.id === id) || null; }
+
+  function activities() { return state.activities.slice(); }
+
+  function nextActivityDate(a) {
+    if (!a || a.usualDay < 0) return '';
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diff = (a.usualDay - today.getDay() + 7) % 7 || 7; // next occurrence, at least 7 days ahead
+    const next = new Date(today);
+    next.setDate(today.getDate() + diff);
+    return toYMD(next);
   }
 
   /* --------------------------------------------------------- relationships */
@@ -561,7 +650,8 @@
 
   const EVENT_TYPES = {
     visit: 'Visit', trip: 'Trip', event: 'Event',
-    call: 'Call', message: 'Message', social: 'Social'
+    call: 'Call', message: 'Message', social: 'Social',
+    activity: 'Activity'
   };
 
   function events() {
@@ -596,6 +686,15 @@
     e.id = e.id || uid('e');
     e.people = Array.isArray(e.people) ? e.people.filter((id) => getContact(id)) : [];
     e.meetups.forEach((m) => { m.people = (m.people || []).filter((id) => getContact(id)); });
+    e.attendance = Array.isArray(e.attendance)
+      ? e.attendance.filter((att) => att && getContact(att.personId)).map((att) => ({
+        personId: att.personId,
+        status: ['attending', 'busy', 'maybe'].includes(att.status) ? att.status : 'attending',
+        note: String(att.note || '')
+      }))
+      : [];
+    if (e.activityId && !getActivity(e.activityId)) e.activityId = '';
+    e.openInvitation = !!e.openInvitation;
     state.events.push(e);
     commit();
     return e;
@@ -967,6 +1066,25 @@
     link('friend', elena, priya);
     link('friend', tomas, james);
 
+    const football = addActivity({
+      name: 'Saturday football',
+      category: 'sport', usualDay: 6, usualTime: '10:00',
+      usualPeople: [elena.id, james.id, noah.id, tomas.id],
+      active: true
+    });
+    const hiking = addActivity({
+      name: 'Sunday hike',
+      category: 'outdoor', usualDay: 0, usualTime: '09:00',
+      usualPeople: [elena.id, sol.id, priya.id],
+      active: true
+    });
+    const golf = addActivity({
+      name: 'Monthly golf',
+      category: 'sport', usualDay: -1, usualTime: '',
+      usualPeople: [tomas.id, james.id],
+      active: true
+    });
+
     const ago = (n) => toYMD(new Date(Date.now() - n * 86400000));
     const ahead = (n) => toYMD(new Date(Date.now() + n * 86400000));
     const moment = (type, title, date, endDate, place, people, notes) => {
@@ -996,6 +1114,37 @@
     log('call', ago(6), elena, { direction: 'out', via: 'WhatsApp', notes: 'Talked about the Granada trip.' });
     log('message', ago(12), rosa, { direction: 'in', via: 'SMS' });
     log('social', ago(20), james, { direction: 'out', via: 'Instagram' });
+
+    // Sample activity sessions with attendance.
+    const satFootball = {
+      id: uid('e'), type: 'activity', title: 'Saturday football',
+      date: ago(7), endDate: '', place: 'Parque de los Príncipes', notes: '',
+      people: [elena.id, james.id, noah.id, tomas.id],
+      direction: '', via: '', activityId: football.id, openInvitation: false,
+      attendance: [
+        { personId: elena.id, status: 'attending', note: '' },
+        { personId: james.id, status: 'attending', note: '' },
+        { personId: noah.id, status: 'busy', note: 'Exam revision' },
+        { personId: tomas.id, status: 'attending', note: '' }
+      ],
+      meetups: [], createdAt: Date.now(), updatedAt: Date.now()
+    };
+    state.events.push(satFootball);
+
+    const sunHike = {
+      id: uid('e'), type: 'activity', title: 'Sunday hike',
+      date: ago(14), endDate: '', place: 'Sierra de Grazalema', notes: '',
+      people: [elena.id, sol.id, priya.id],
+      direction: '', via: '', activityId: hiking.id, openInvitation: true,
+      attendance: [
+        { personId: elena.id, status: 'attending', note: '' },
+        { personId: sol.id, status: 'maybe', note: 'Might be late' },
+        { personId: priya.id, status: 'attending', note: '' }
+      ],
+      meetups: [], createdAt: Date.now(), updatedAt: Date.now()
+    };
+    state.events.push(sunHike);
+
     // People have been in the book a while, so catch-up nudges have something to show.
     const longAgo = Date.now() - 400 * 86400000;
     all.forEach((p) => { p.createdAt = longAgo; });
@@ -1171,6 +1320,16 @@
     importData,
     clearAll,
     seedSample,
-    buildICS
+    buildICS,
+
+    activities,
+    getActivity,
+    addActivity,
+    updateActivity,
+    deleteActivity,
+    nextActivityDate,
+    ACTIVITY_CATEGORIES,
+    DAYS,
+    ATTEND_STATUS
   };
 })(typeof window !== 'undefined' ? window : globalThis);
