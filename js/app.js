@@ -23,7 +23,8 @@
     { re: /^\/settings\/?$/, view: 'settings', tab: 'home' },
     { re: /^\/activities\/?$/, view: 'activities', tab: 'activities' },
     { re: /^\/activity\/(.+?)\/?$/, view: 'activity', tab: 'activities' },
-    { re: /^\/add\/?(\?.*)?$/, view: 'addContact', tab: 'people' }
+    { re: /^\/add\/?(\?.*)?$/, view: 'addContact', tab: 'people' },
+    { re: /^\/insights\/?$/, view: 'insights', tab: 'insights' }
   ];
 
   /* ---------------------------------------------------------------- header */
@@ -68,7 +69,8 @@
       { id: 'tree', label: 'Tree', icon: 'tree' },
       { id: 'dates', label: 'Dates', icon: 'cake' },
       { id: 'moments', label: 'Moments', icon: 'star' },
-      { id: 'activities', label: 'Activities', icon: 'users' }
+      { id: 'activities', label: 'Activities', icon: 'users' },
+      { id: 'insights', label: 'Insights', icon: 'chart' }
     ];
     const el = document.getElementById('tabbar');
     el.innerHTML = tabs.map((t) => `

@@ -5,7 +5,7 @@
   const IDB_NAME = 'kin-db';
   const IDB_STORE = 'kv';
   const LS_KEY = 'kin-state-v1';
-  const SCHEMA = 5;
+  const SCHEMA = 6;
 
   const ACTIVITY_CATEGORIES = [
     { value: 'sport', label: 'Sport', emoji: '⚽' },
@@ -41,6 +41,7 @@
   const HANDLE_KEYS = ['viber', 'telegram', 'messenger', 'signal', 'instagram'];
   const BLANK_HANDLES = { viber: '', telegram: '', messenger: '', signal: '', instagram: '' };
   const BLANK_CONNECTION = { kind: '', place: '', via: '', note: '' };
+  const CURRENCIES = ['€', '$', '£', '₹', 'MMK', '฿', '¥', '₩', '₫', '₱', 'RM', 'SGD', 'HK$', 'kr'];
 
   let state = null;
   let storage = 'idb';            // idb | local | memory
@@ -78,9 +79,11 @@
       events: [],
       settings: {
         theme: 'golden', reminderDays: 14, meId: null, sort: 'first',
-        catchUpDays: 60, showCatchUp: true, lastBackupAt: null
+        catchUpDays: 60, showCatchUp: true, lastBackupAt: null, currency: '€'
       },
       activities: [],
+      debts: [],
+      expenses: [],
       updatedAt: Date.now()
     };
   }
@@ -197,6 +200,7 @@
     s.relationships = Array.isArray(s.relationships) ? s.relationships : [];
     s.events = Array.isArray(s.events) ? s.events : [];
     s.settings = Object.assign({}, base.settings, s.settings || {});
+    if (!CURRENCIES.includes(s.settings.currency)) s.settings.currency = '€';
 
     s.contacts = s.contacts.filter((c) => c && typeof c === 'object').map((c) => {
       if (!c.id) c.id = uid('p');
@@ -294,6 +298,40 @@
       })) : [],
       createdAt: e.createdAt || Date.now(),
       updatedAt: e.updatedAt || e.createdAt || Date.now()
+    }));
+
+    const evIds = new Set(s.events.map((e) => e.id));
+    const validPayer = (pid) => ids.has(pid) || !!(s.settings.meId && pid === s.settings.meId);
+
+    s.debts = Array.isArray(s.debts) ? s.debts : [];
+    s.debts = s.debts.filter((d) => d && typeof d === 'object' && ids.has(d.personId) && Number(d.amount) > 0).map((d) => ({
+      id: d.id || uid('d'),
+      personId: d.personId,
+      amount: round2(Number(d.amount)),
+      direction: d.direction === 'in' ? 'in' : 'out',
+      date: parseYMD(d.date) ? d.date : todayYMD(),
+      dueDate: parseYMD(d.dueDate) ? d.dueDate : '',
+      note: String(d.note || '').slice(0, 200),
+      settled: !!d.settled,
+      settledAt: d.settledAt || '',
+      createdAt: d.createdAt || Date.now(),
+      updatedAt: d.updatedAt || d.createdAt || Date.now()
+    }));
+
+    s.expenses = Array.isArray(s.expenses) ? s.expenses : [];
+    s.expenses = s.expenses.filter((x) => x && typeof x === 'object' && Number(x.amount) > 0 && validPayer(x.paidBy)).map((x) => ({
+      id: x.id || uid('x'),
+      eventId: evIds.has(x.eventId) ? x.eventId : '',
+      title: String(x.title || '').slice(0, 120),
+      amount: round2(Number(x.amount)),
+      paidBy: x.paidBy,
+      splitAmong: Array.isArray(x.splitAmong) ? x.splitAmong.filter((p) => p && validPayer(p)) : [],
+      date: parseYMD(x.date) ? x.date : todayYMD(),
+      note: String(x.note || '').slice(0, 200),
+      settled: !!x.settled,
+      settledAt: x.settledAt || '',
+      createdAt: x.createdAt || Date.now(),
+      updatedAt: x.updatedAt || x.createdAt || Date.now()
     }));
 
     if (s.settings.meId && !ids.has(s.settings.meId)) s.settings.meId = null;
@@ -510,6 +548,13 @@
     state.activities.forEach((a) => {
       a.usualPeople = (a.usualPeople || []).filter((p) => p !== id);
     });
+    // Money: drop their debts, and any expense they paid (their spending is moot).
+    state.debts = state.debts.filter((d) => d.personId !== id);
+    state.expenses = state.expenses.filter((x) => x.paidBy !== id).map((x) => {
+      x.splitAmong = (x.splitAmong || []).filter((p) => p !== id);
+      if (!x.splitAmong.length) x.splitAmong = [x.paidBy];
+      return x;
+    });
     if (state.settings.meId === id) state.settings.meId = null;
     commit();
   }
@@ -559,6 +604,175 @@
     const next = new Date(today);
     next.setDate(today.getDate() + diff);
     return toYMD(next);
+  }
+
+  /* --------------------------------------------------------------- money */
+
+  function round2(n) {
+    return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  }
+
+  function money(n) {
+    const cur = state.settings.currency || '€';
+    const val = round2(Number(n) || 0);
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }).format(val);
+    } catch (e) {
+      return `${cur}${val}`;
+    }
+  }
+
+  function blankDebt() {
+    return {
+      id: uid('d'), personId: '', amount: 0, direction: 'out', date: todayYMD(),
+      dueDate: '', note: '', settled: false, settledAt: '',
+      createdAt: Date.now(), updatedAt: Date.now()
+    };
+  }
+
+  function debts() { return state.debts.slice(); }
+
+  function addDebt(data) {
+    const d = Object.assign({}, blankDebt(), data || {});
+    if (!getContact(d.personId)) return { error: 'Pick a person first.' };
+    d.amount = round2(Number(d.amount));
+    if (!(d.amount > 0)) return { error: 'Enter an amount.' };
+    d.direction = d.direction === 'in' ? 'in' : 'out';
+    d.date = parseYMD(d.date) ? d.date : todayYMD();
+    d.dueDate = parseYMD(d.dueDate) ? d.dueDate : '';
+    d.note = String(d.note || '').slice(0, 200);
+    d.settled = false;
+    d.settledAt = '';
+    d.id = d.id || uid('d');
+    state.debts.push(d);
+    commit();
+    return { debt: d };
+  }
+
+  function updateDebt(id, patch) {
+    const d = state.debts.find((x) => x.id === id);
+    if (!d) return null;
+    Object.assign(d, patch, { updatedAt: Date.now() });
+    if (patch.amount != null) d.amount = round2(Number(d.amount));
+    commit();
+    return d;
+  }
+
+  function deleteDebt(id) {
+    state.debts = state.debts.filter((d) => d.id !== id);
+    commit();
+  }
+
+  function settleDebt(id, settled) {
+    const d = state.debts.find((x) => x.id === id);
+    if (!d) return null;
+    d.settled = settled !== false;
+    d.settledAt = d.settled ? todayYMD() : '';
+    d.updatedAt = Date.now();
+    commit();
+    return d;
+  }
+
+  function blankExpense() {
+    return {
+      id: uid('x'), eventId: '', title: '', amount: 0, paidBy: '',
+      splitAmong: [], date: todayYMD(), note: '', settled: false, settledAt: '',
+      createdAt: Date.now(), updatedAt: Date.now()
+    };
+  }
+
+  function expenses(eventId) {
+    return state.expenses.filter((x) => !eventId || x.eventId === eventId).slice();
+  }
+
+  function addExpense(data) {
+    const x = Object.assign({}, blankExpense(), data || {});
+    const me = state.settings.meId;
+    const validPerson = (pid) => pid && (getContact(pid) || pid === me);
+    if (!validPerson(x.paidBy)) return { error: 'Choose who paid.' };
+    x.amount = round2(Number(x.amount));
+    if (!(x.amount > 0)) return { error: 'Enter an amount.' };
+    x.title = String(x.title || '').slice(0, 120) || 'Expense';
+    x.eventId = getEvent(x.eventId) ? x.eventId : '';
+    x.splitAmong = Array.isArray(x.splitAmong) ? x.splitAmong.filter(validPerson) : [];
+    if (!x.splitAmong.length) x.splitAmong = [x.paidBy];
+    x.date = parseYMD(x.date) ? x.date : todayYMD();
+    x.note = String(x.note || '').slice(0, 200);
+    x.settled = false;
+    x.settledAt = '';
+    x.id = x.id || uid('x');
+    state.expenses.push(x);
+    commit();
+    return { expense: x };
+  }
+
+  function updateExpense(id, patch) {
+    const x = state.expenses.find((e) => e.id === id);
+    if (!x) return null;
+    Object.assign(x, patch, { updatedAt: Date.now() });
+    if (patch.amount != null) x.amount = round2(Number(x.amount));
+    commit();
+    return x;
+  }
+
+  function deleteExpense(id) {
+    state.expenses = state.expenses.filter((x) => x.id !== id);
+    commit();
+  }
+
+  function settleExpense(id, settled) {
+    const x = state.expenses.find((e) => e.id === id);
+    if (!x) return null;
+    x.settled = settled !== false;
+    x.settledAt = x.settled ? todayYMD() : '';
+    x.updatedAt = Date.now();
+    commit();
+    return x;
+  }
+
+  /* Net balance per person for unsettled expenses: positive = gets back. */
+  function expenseBalances(eventId) {
+    const list = state.expenses.filter((x) => !x.settled && (!eventId || x.eventId === eventId));
+    const map = new Map();
+    list.forEach((x) => {
+      const people = (x.splitAmong && x.splitAmong.length) ? x.splitAmong : [x.paidBy];
+      const share = x.amount / people.length;
+      people.forEach((pid) => {
+        const b = map.get(pid) || { paid: 0, share: 0 };
+        b.share += share;
+        map.set(pid, b);
+      });
+      const payer = map.get(x.paidBy) || { paid: 0, share: 0 };
+      payer.paid += x.amount;
+      map.set(x.paidBy, payer);
+    });
+    const out = [];
+    map.forEach((b, pid) => {
+      out.push({ personId: pid, paid: round2(b.paid), share: round2(b.share), net: round2(b.paid - b.share) });
+    });
+    return out;
+  }
+
+  /* Combined money position with one person (debts + shared expenses). */
+  function personMoney(personId) {
+    let net = 0;
+    state.debts.forEach((d) => {
+      if (!d.settled && d.personId === personId) net += (d.direction === 'out' ? d.amount : -d.amount);
+    });
+    const ex = expenseBalances('').find((b) => b.personId === personId);
+    if (ex) net += ex.net;
+    return round2(net);
+  }
+
+  function moneySummary() {
+    let lent = 0;
+    let borrowed = 0;
+    state.debts.forEach((d) => {
+      if (d.settled) return;
+      if (d.direction === 'out') lent += d.amount;
+      else borrowed += d.amount;
+    });
+    return { lent: round2(lent), borrowed: round2(borrowed), net: round2(lent - borrowed) };
   }
 
   /* --------------------------------------------------------- relationships */
@@ -1330,6 +1544,25 @@
     nextActivityDate,
     ACTIVITY_CATEGORIES,
     DAYS,
-    ATTEND_STATUS
+    ATTEND_STATUS,
+    CURRENCIES,
+
+    debts,
+    getDebt: (id) => state.debts.find((d) => d.id === id) || null,
+    addDebt,
+    updateDebt,
+    deleteDebt,
+    settleDebt,
+    expenses,
+    getExpense: (id) => state.expenses.find((x) => x.id === id) || null,
+    addExpense,
+    updateExpense,
+    deleteExpense,
+    settleExpense,
+    expenseBalances,
+    personMoney,
+    moneySummary,
+    money,
+    round2
   };
 })(typeof window !== 'undefined' ? window : globalThis);

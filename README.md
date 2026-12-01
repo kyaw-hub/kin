@@ -3,10 +3,12 @@
 A private, installable web app for keeping up with the people who matter:
 phone numbers, addresses, jobs and school, gender and blood group, hobbies,
 extended family, friendships, birthdays, the visits and trips you share — a
-history of calls and messages, and the regular group activities you organise.
-Call or message people directly in Viber, Telegram, Messenger, WhatsApp,
-Signal or Instagram. Share contacts as vCards or QR codes and export the
-family tree as an image or PDF. Dressed in a premium golden theme by default.
+history of calls and messages, the regular group activities you organise,
+money lent and borrowed, shared expenses on trips and gatherings, and an
+Insights tab that makes sense of it all. Call or message people directly in
+Viber, Telegram, Messenger, WhatsApp, Signal or Instagram. Share contacts as
+vCards or QR codes and export the family tree as an image or PDF. Dressed in
+a premium golden theme by default.
 
 Everything is stored **on the device**. No account, no server, no tracking.
 
@@ -93,6 +95,23 @@ people you know in that city and links straight to the planner.
 - Open invitations let anyone see and join a session
 - Each session lands in Moments and on the person's History tab
 
+**Money**
+- **Lent / borrowed** — on any person's page, record money you lent them or
+  borrowed from them, with amount, date, optional due date and note; tap the
+  check when it is settled
+- **Shared expenses** — on a visit, trip, event or activity session, add
+  expenses (who paid, how much) and split them equally between the group;
+  Kin shows exactly who gets back what and who owes
+- **Balances** — money and expense shares combine into one position per
+  person; choose your currency (€, $, £, ₹, MMK, ฿ and more) in Settings
+
+**Insights**
+- **Financial status** — total lent out, borrowed and net, plus every person
+  with an outstanding balance
+- **Social analysis** — people, links, catch-up nudges due, moments this
+  month, circle breakdown (family / work / friends), activity attendance
+  rate and birthdays in the next 30 days
+
 **Catch up**
 - Any visit, trip, event, call, message or social catch-up counts as being in
   touch
@@ -167,6 +186,8 @@ kin/
 │   ├── drive.js            optional Google Drive backup (client-side OAuth)
 │   ├── qr.js               dependency-free QR encoder (byte mode, ECC M)
 │   ├── share.js            vCard + QR contact sharing, tree PNG / PDF export
+│   ├── money.js            lent/borrowed ledger + shared expense sheets
+│   ├── views-insights.js   insights tab (money + social analysis)
 │   ├── views-home.js       dashboard + catch-up list
 │   ├── views-moments.js    visits / trips / events / calls: list, detail, editors
 │   ├── views-plan.js       trip planner (city → people → meetups)
@@ -184,7 +205,7 @@ kin/
 
 ```js
 {
-  schema: 5,
+  schema: 6,
   contacts: [{
     id, first, last, nickname,
     phones: [{ label, number }], emails: [],
@@ -219,7 +240,17 @@ kin/
     usualDay: 0-6 | -1 (flexible), usualTime: 'HH:MM',
     usualPeople: [contactId], active: boolean, lastHeld: 'YYYY-MM-DD' | ''
   }],
-  settings: { theme, sort, meId, reminderDays, catchUpDays, showCatchUp, driveClientId }
+  debts: [{
+    id, personId, amount, direction: 'out' (I lent) | 'in' (I borrowed),
+    date: 'YYYY-MM-DD', dueDate: 'YYYY-MM-DD' | '', note,
+    settled: boolean, settledAt: 'YYYY-MM-DD' | ''
+  }],
+  expenses: [{
+    id, eventId: momentId | '', title, amount,
+    paidBy: contactId, splitAmong: [contactId],
+    date: 'YYYY-MM-DD', note, settled: boolean, settledAt
+  }],
+  settings: { theme, sort, meId, reminderDays, catchUpDays, showCatchUp, driveClientId, currency }
 }
 ```
 
@@ -227,12 +258,17 @@ kin/
 symmetric. Older backups migrate cleanly: schema 1 gains `events`; schema 2 adds
 `direction`, `via` and `meetups` plus career, school, abilities and health;
 schema 3 adds gender, blood group, hobbies, app handles and connection details;
-schema 5 adds activities, session attendance and the Drive client ID.
+schema 5 adds activities, session attendance and the Drive client ID;
+schema 6 adds debts, shared expenses and the currency setting.
 
 ---
 
 ## Version history
 
+- **6.0** — **Money**: lent / borrowed ledger per person, shared expenses on
+  moments with equal splitting and who-owes-whom balances, selectable
+  currency; new **Insights** tab with financial status and social analysis
+  (circles, catch-up, attendance, birthdays) — schema 6.
 - **5.2** — Per-contact **QR codes**: scan to open Kin and add the person in
   one tap (local, dependency-free QR encoder; data stays in the URL
   fragment). Explicit **Share diagram** action for the family tree. Fixed

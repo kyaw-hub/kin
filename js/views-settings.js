@@ -84,6 +84,17 @@
       </section>
 
       <section class="card">
+        <h3 class="card-title">Money</h3>
+        <div class="setting-row">
+          <span>Currency</span>
+          <select id="currency" class="select">
+            ${Kin.CURRENCIES.map((c) => `<option value="${UI().esc(c)}" ${s.settings.currency === c ? 'selected' : ''}>${UI().esc(c)}</option>`).join('')}
+          </select>
+        </div>
+        <p class="muted small pad">Used for lent / borrowed amounts and shared expenses. All amounts are assumed to be in this one currency.</p>
+      </section>
+
+      <section class="card">
         <h3 class="card-title">Google Drive <span class="chip chip-sm">optional</span></h3>
         <p class="muted small">Keep a free copy in your own Google Drive. Kin uses a Google OAuth client ID you create once — it can only see the “Kin backups” folder it makes. No Kin servers, no account with us.</p>
         <div class="kv"><span>Client ID</span><span>${Kin.drive.isConfigured() ? 'Set — change any time' : 'Not set yet'}</span></div>
@@ -116,7 +127,7 @@
 
       <section class="card card-plain">
         <h3 class="card-title">About</h3>
-        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, gender and blood group, hobbies, direct app links, birthdays, moments and contact history, regular group activities with attendance. Share contacts as vCards or QR codes, export the family tree as an image or PDF. No account, no servers, no tracking. Version 5.2.</p>
+        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, gender and blood group, hobbies, direct app links, birthdays, moments and contact history, regular group activities with attendance. Share contacts as vCards or QR codes, export the family tree as an image or PDF, track money lent and borrowed and split shared expenses. No account, no servers, no tracking. Version 6.0.</p>
       </section>
 
       <div class="danger-zone">
@@ -151,6 +162,10 @@
     }));
     root.querySelector('#catchup-days').addEventListener('change', (e) => {
       Kin.setSettings({ catchUpDays: Number(e.target.value) });
+    });
+    root.querySelector('#currency').addEventListener('change', (e) => {
+      Kin.setSettings({ currency: e.target.value });
+      UI().toast('Currency saved');
     });
 
     root.querySelector('[data-export-json]').addEventListener('click', () => {

@@ -244,6 +244,8 @@
         </section>` : ''}
       ` : ''}
 
+      ${!isLog(e.type) ? Kin.ledger.expensesCard(e) : ''}
+
       ${e.notes ? `<section class="card card-plain"><h3 class="card-title">Notes</h3><p class="notes-inline">${UI().esc(e.notes)}</p></section>` : ''}
 
       <div class="danger-zone">
@@ -252,6 +254,7 @@
 
     const planBtn = root.querySelector('[data-plan-trip]');
     if (planBtn) planBtn.addEventListener('click', () => { location.hash = `#/plan/${encodeURIComponent(e.id)}`; });
+    if (!isLog(e.type)) Kin.ledger.bindExpenses(root, e);
 
     root.querySelectorAll('[data-add-local]').forEach((btn) => {
       btn.addEventListener('click', () => addPersonToTrip(e, Kin.getContact(btn.getAttribute('data-add-local'))));

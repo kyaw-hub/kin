@@ -334,6 +334,8 @@
         ${conn.note ? `<p class="muted small pad" style="padding-top:8px">${UI().esc(conn.note)}</p>` : ''}
       </section>` : ''}
 
+      ${Kin.ledger.ledgerCard(c)}
+
       <section class="card">
         <div class="section-head"><h3>Work</h3><button class="link-btn" type="button" data-add-job>Add a job</button></div>
         ${jobs.length ? jobs.map(jobRow).join('') : `<p class="muted small pad">No job history recorded yet.</p>`}
@@ -470,6 +472,7 @@
     });
     const editBtn = root.querySelector('[data-edit]');
     if (editBtn) editBtn.addEventListener('click', () => openContactForm(c));
+    Kin.ledger.bindLedger(root, c);
     const treeBtn = root.querySelector('[data-see-tree]');
     if (treeBtn) treeBtn.addEventListener('click', () => {
       Kin.treeFocus = c.id;

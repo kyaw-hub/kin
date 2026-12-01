@@ -45,7 +45,12 @@
     file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.7 6.8-4.4M8.6 13.3l6.8 4.4"/>',
     qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/>',
-    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>'
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+    coins: '<ellipse cx="9" cy="6" rx="6" ry="3"/><path d="M3 6v4c0 1.7 2.7 3 6 3s6-1.3 6-3V6"/><path d="M3 10v4c0 1.7 2.7 3 6 3"/><ellipse cx="17" cy="14" rx="4" ry="2.2"/><path d="M13 14v3c0 1.2 1.8 2.2 4 2.2s4-1 4-2.2v-3"/>',
+    receipt: '<path d="M5 3l2 1.5L9 3l2 1.5L13 3l2 1.5L17 3v18l-2-1.5L13 21l-2-1.5L9 21l-2-1.5L5 21z"/><path d="M8 8h6M8 12h6M8 16h3"/>',
+    chart: '<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>',
+    arrowUpRight: '<path d="M7 17 17 7M8 7h9v9"/>',
+    arrowDownLeft: '<path d="M17 7 7 17M16 17H7V8"/>'
   };
 
   function esc(s) {
