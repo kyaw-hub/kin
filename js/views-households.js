@@ -232,8 +232,6 @@
     });
   }
 
-  Kin.openHouseholdForm = openHouseholdForm;
-
   function recordVisit(h) {
     const s = Kin.state();
     const people = (h.people || []).filter((pid) => Kin.getContact(pid));
