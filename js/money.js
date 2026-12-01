@@ -21,8 +21,8 @@
   function debtSheet(person, direction) {
     return new Promise((resolve) => {
       let settled = false;
-      let dir = ['in', 'give'].includes(direction) ? direction : 'out';
-      const titleFor = (d) => d === 'give' ? 'Give away / donate' : d === 'in' ? 'Money borrowed' : 'Money lent';
+      let dir = direction === 'in' ? 'in' : 'out';
+      const titleFor = (d) => d === 'in' ? 'Money borrowed' : 'Money lent';
 
       const body = `
         <form class="form" id="debt-form" autocomplete="off" novalidate>
@@ -30,7 +30,6 @@
             <div class="seg seg-inline" id="debt-dir">
               <button class="seg-btn ${dir === 'out' ? 'active' : ''}" type="button" data-dir="out">${UI().icon('arrowUpRight', 15)} I lent</button>
               <button class="seg-btn ${dir === 'in' ? 'active' : ''}" type="button" data-dir="in">${UI().icon('arrowDownLeft', 15)} I borrowed</button>
-              <button class="seg-btn ${dir === 'give' ? 'active' : ''}" type="button" data-dir="give">${UI().icon('heart', 15)} Give away</button>
             </div>
           </label>
           <label class="field"><span>Amount (${UI().esc(currencySymbol())})</span>
@@ -40,7 +39,7 @@
             <label class="field" id="due-field"><span>Due back (optional)</span><input name="due" type="date" /></label>
           </div>
           <label class="field"><span>Note</span><textarea name="note" rows="2" placeholder="What was it for?"></textarea></label>
-          <p class="privacy-note" id="give-hint" hidden>${UI().icon('info', 13)} A gift, donation or prize is recorded for the story — it never counts as money owed and is never repaid.</p>
+          <p class="privacy-note">${UI().icon('info', 13)} Donations and one-off giving belong in the Donations tab — this card only tracks money to pay back.</p>
         </form>`;
 
       UI().sheet({
@@ -54,8 +53,6 @@
           const form = el.querySelector('#debt-form');
           const syncDir = () => {
             el.querySelectorAll('#debt-dir [data-dir]').forEach((x) => x.classList.toggle('active', x.getAttribute('data-dir') === dir));
-            el.querySelector('#due-field').hidden = dir === 'give';
-            el.querySelector('#give-hint').hidden = dir !== 'give';
             const h = el.querySelector('.sheet-titles h2');
             if (h) h.textContent = titleFor(dir);
           };
@@ -75,12 +72,12 @@
             }
             const res = Kin.addDebt({
               personId: person.id, amount, direction: dir,
-              date: get('date'), dueDate: dir === 'give' ? '' : get('due'), note: get('note')
+              date: get('date'), dueDate: get('due'), note: get('note')
             });
             if (res.error) { UI().toast(res.error, { error: true }); return; }
             settled = true;
             close();
-            UI().toast(dir === 'give' ? 'Gift recorded — nothing owed' : dir === 'out' ? 'Lent recorded' : 'Borrow recorded');
+            UI().toast(dir === 'out' ? 'Lent recorded' : 'Borrow recorded');
             resolve(res.debt);
           });
         },
@@ -342,15 +339,14 @@
 
   function ledgerCard(c) {
     const net = Kin.personMoney(c.id);
-    const debts = Kin.debts().filter((d) => d.personId === c.id && !d.settled);
+    const debts = Kin.debts().filter((d) => d.personId === c.id && !d.settled && d.direction !== 'give');
     const shared = Kin.expenses('').filter((x) => !x.settled && (x.paidBy === c.id || (x.splitAmong || []).includes(c.id)));
-    const allDebts = Kin.debts().filter((d) => d.personId === c.id);
-    const thanks = (Kin.thanks && Kin.thanks(c.id)) || [];
+    const thanks = ((Kin.thanks && Kin.thanks(c.id)) || []).filter((t) => t.kind !== 'donation');
 
-    // Money-only transaction history: thanks live in their own card below.
+    // Money-only history; settled entries disappear from the card once completed.
     const tx = [];
-    allDebts.forEach((d) => {
-      tx.push({ kind: 'debt', label: d.direction === 'out' ? 'Lent' : d.direction === 'in' ? 'Borrowed' : 'Gift', amount: d.amount, date: d.date, direction: d.direction, settled: d.settled, note: d.note, id: d.id });
+    debts.forEach((d) => {
+      tx.push({ kind: 'debt', label: d.direction === 'out' ? 'Lent' : 'Borrowed', amount: d.amount, date: d.date, direction: d.direction, settled: d.settled, note: d.note, id: d.id });
       (d.repayments || []).forEach((r) => tx.push({ kind: 'repayment', label: 'Repayment', amount: r.amount, date: r.date, direction: 'in', note: r.note, id: r.id, parent: d.id }));
     });
     shared.forEach((x) => tx.push({ kind: 'expense', label: x.title, amount: x.amount, date: x.date, settled: x.settled, note: x.note, id: x.id }));

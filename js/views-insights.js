@@ -4,6 +4,8 @@
 
   const UI = () => Kin.UI;
 
+  const currencySymbol = () => Kin.money(0).replace(/[\d.,\s]/g, '');
+
   const tile = (label, value, cls) => `
     <div class="stat ${cls || ''}">
       <span class="stat-value">${value}</span>
@@ -27,7 +29,7 @@
     const rows = [
       { val: lent, label: 'Lent', cls: 'money-pos' },
       { val: borrowed, label: 'Borrowed', cls: 'money-neg' },
-      { val: given, label: 'Gifts', cls: 'warm' }
+      { val: given, label: 'Donations', cls: 'warm' }
     ];
     return rows.map((b) => `
       <div class="chart-row">
@@ -40,19 +42,36 @@
   };
 
   const thankRow = (t) => {
-    const c = Kin.getContact(t.personId);
     const k = thankKind(t.kind);
+    const who = Kin.thankName(t) || 'Unknown person';
     return `
       <div class="row thanks-row">
         <span class="row-icon-wrap thanks-icon">${UI().icon(k.icon, 18)}</span>
         <span class="row-main">
           <span class="row-title">${UI().esc(t.title || k.label)}</span>
-          <span class="row-sub">${c ? UI().esc(Kin.displayName(c)) : 'Unknown person'} · ${UI().esc(t.date)}${t.note ? ` · ${UI().esc(t.note)}` : ''}</span>
+          <span class="row-sub">${UI().esc(who)} · ${UI().esc(t.date)}${t.note ? ` · ${UI().esc(t.note)}` : ''}</span>
         </span>
         <span class="thanks-side">
           <span class="chip chip-sm ${directionChipClass(t.direction)}">${directionLabel(t.direction)}</span>
           ${t.amount ? `<span class="thanks-amount">${UI().esc(Kin.money(t.amount))}</span>` : ''}
         </span>
+      </div>`;
+  };
+
+  const donationRow = (t) => {
+    const who = Kin.thankName(t) || 'Anonymous';
+    return `
+      <div class="row thanks-row">
+        <span class="row-icon-wrap donation-icon">${UI().icon('gift', 18)}</span>
+        <span class="row-main">
+          <span class="row-title">${UI().esc(who)}${t.anonymous ? ' <span class="muted small">· anonymous</span>' : ''}</span>
+          <span class="row-sub">${UI().esc(t.date)}${t.note ? ` · ${UI().esc(t.note)}` : ''}</span>
+        </span>
+        <span class="thanks-side">
+          <span class="chip chip-sm ${directionChipClass(t.direction)}">${directionLabel(t.direction)}</span>
+          <span class="thanks-amount">${UI().esc(Kin.money(t.amount || 0))}</span>
+        </span>
+        <button class="icon-btn sm" type="button" data-del-donation="${UI().esc(t.id)}" aria-label="Delete donation">${UI().icon('trash', 15)}</button>
       </div>`;
   };
 
@@ -68,7 +87,6 @@
   Kin.views.insights = function (root) {
     const s = Kin.state();
     const summary = Kin.moneySummary();
-    const tSummary = Kin.thanksSummary();
 
     const balances = s.contacts
       .map((c) => ({ c, net: Kin.personMoney(c.id) }))
@@ -104,13 +122,13 @@
     const households = Kin.households();
     const householdsWithPeople = households.filter((h) => h.people && h.people.length > 0);
 
-    /* special thanks */
-    const thanks = Kin.thanks();
+    /* special thanks (donations live on their own tab) */
+    const thanks = Kin.thanks().filter((t) => t.kind !== 'donation');
     const recentThanks = thanks.slice(0, 4);
     const givenThanks = thanks.filter((t) => t.direction === 'from_me');
     const receivedThanks = thanks.filter((t) => t.direction === 'from_them');
     const thanksMoney = thanks.reduce((n, t) => n + (Number(t.amount) || 0), 0);
-    const donations = thanks.filter((t) => t.kind === 'donation');
+    const donations = Kin.thanks().filter((t) => t.kind === 'donation');
     const donatedTotal = donations
       .filter((t) => t.direction !== 'from_them')
       .reduce((n, t) => n + (Number(t.amount) || 0), 0);
@@ -149,12 +167,12 @@
         <div class="stat-grid">
           ${tile('Lent out', UI().esc(Kin.money(summary.lent)), 'money-pos')}
           ${tile('Borrowed', UI().esc(Kin.money(summary.borrowed)), 'money-neg')}
-          ${tile('Gifts given', UI().esc(Kin.money(summary.given)), 'warm')}
+          ${tile('Donations given', UI().esc(Kin.money(donatedTotal)), 'warm')}
           ${tile('Net', UI().esc(Kin.money(summary.net)), summary.net >= 0 ? 'money-pos' : 'money-neg')}
         </div>
         <div class="chart-wrap pad">
           <div class="chart-title">${UI().icon('chart', 14)} Money flow — where your money goes</div>
-          <div class="chart-inner">${moneyChart(summary.lent, summary.borrowed, summary.given)}</div>
+          <div class="chart-inner">${moneyChart(summary.lent, summary.borrowed, donatedTotal)}</div>
         </div>
         ${balances.length ? `<div class="list">${balances.map(({ c, net }) => `
           <a class="row row-link" href="#/person/${encodeURIComponent(c.id)}">
@@ -233,7 +251,7 @@
           <a class="link-btn" href="#/thanks">See all</a>
         </div>
         <div class="stat-grid">
-          ${tile('Total thanks', tSummary.total)}
+          ${tile('Total thanks', thanks.length)}
           ${tile('I gave', givenThanks.length, 'warm')}
           ${tile('They gave', receivedThanks.length)}
           ${tile('Money shared', UI().esc(Kin.money(thanksMoney)))}
@@ -298,7 +316,7 @@
   /* ------------------------------------------------------------- thanks view */
 
   Kin.views.thanks = function (root) {
-    const all = Kin.thanks();
+    const all = Kin.thanks().filter((t) => t.kind !== 'donation');
     const given = all.filter((t) => t.direction === 'from_me');
     const received = all.filter((t) => t.direction === 'from_them');
     const moneyShared = all.reduce((n, t) => n + (Number(t.amount) || 0), 0);
@@ -352,43 +370,80 @@
 
   function openDonationForm() {
     const s = Kin.state();
-    if (!s.contacts.length) {
-      UI().toast('Add a person first', { error: true });
-      return;
-    }
-    const options = s.contacts
+    const contacts = s.contacts
       .slice()
-      .sort((a, b) => Kin.displayName(a).localeCompare(Kin.displayName(b)))
+      .sort((a, b) => Kin.displayName(a).localeCompare(Kin.displayName(b)));
+    const options = contacts
       .map((c) => `<option value="${UI().esc(c.id)}">${UI().esc(Kin.displayName(c))}</option>`)
       .join('');
+    const hasContacts = contacts.length > 0;
     UI().sheet({
       title: 'Record donation',
-      subtitle: 'Random or specific giving',
+      subtitle: 'Contacts, someone else, or anonymous',
       body: `
         <form class="form" id="donation-form" autocomplete="off" novalidate>
-          <label class="field"><span>Person</span>
-            <select name="personId">${options}</select></label>
-          <label class="field"><span>Amount</span>
-            <input name="amount" type="number" min="0" step="0.01" placeholder="0.00" required /></label>
           <label class="field"><span>Direction</span>
             <select name="direction">
               <option value="from_me">I gave</option>
               <option value="from_them">They gave me</option>
             </select></label>
+          <label class="field"><span>Recipient / giver</span>
+            <select name="recipientMode" id="donation-mode">
+              ${hasContacts ? '<option value="contact">A person in contacts</option>' : ''}
+              <option value="other">Someone not in contacts</option>
+              <option value="anonymous">Anonymous</option>
+            </select></label>
+          <label class="field" id="donation-contact-field" ${hasContacts ? '' : 'hidden'}><span>Contact</span>
+            <select name="personId">${options}</select></label>
+          <label class="field" id="donation-name-field" ${hasContacts ? 'hidden' : ''}><span>Name or place</span>
+            <input name="personName" type="text" placeholder="e.g. Monastery, a monk, charity" maxlength="120" /></label>
+          <div class="field-grid">
+            <label class="field"><span>Amount (${UI().esc(currencySymbol())})</span>
+              <input name="amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" required /></label>
+            <label class="field"><span>Date</span>
+              <input name="date" type="date" value="${Kin.todayYMD()}" /></label>
+          </div>
           <label class="field"><span>Note</span>
             <textarea name="note" rows="2" placeholder="What was it for?"></textarea></label>
+          <p class="privacy-note">${UI().icon('info', 13)} Donations can go to anyone — a monk, a monastery, a charity, or an anonymous person. No contact record is required.</p>
         </form>`,
       footer: `
         <button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
         <button class="btn btn-primary" type="button" data-save>${UI().icon('check', 18)} Save</button>`,
       onMount(el, close) {
+        const mode = el.querySelector('#donation-mode');
+        const contactField = el.querySelector('#donation-contact-field');
+        const nameField = el.querySelector('#donation-name-field');
+        const syncMode = () => {
+          const v = mode.value;
+          contactField.hidden = v !== 'contact';
+          nameField.hidden = v !== 'other';
+        };
+        mode.addEventListener('change', syncMode);
+        syncMode();
         el.querySelector('[data-cancel]').addEventListener('click', () => close());
         el.querySelector('[data-save]').addEventListener('click', () => {
           const form = el.querySelector('#donation-form');
           const get = (n) => (form.querySelector(`[name="${n}"]`) || {}).value || '';
           const amount = Number(get('amount'));
           if (!(amount > 0)) { UI().toast('Enter an amount', { error: true }); return; }
-          const res = Kin.donate(amount, get('note'), get('direction'), get('personId'));
+          const selectedMode = get('recipientMode');
+          const payload = {
+            amount,
+            note: get('note'),
+            direction: get('direction'),
+            date: get('date')
+          };
+          if (selectedMode === 'contact') {
+            payload.personId = get('personId');
+            if (!payload.personId) { UI().toast('Pick a contact', { error: true }); return; }
+          } else if (selectedMode === 'other') {
+            payload.personName = get('personName').trim();
+            if (!payload.personName) { UI().toast('Enter a name or place', { error: true }); return; }
+          } else {
+            payload.anonymous = true;
+          }
+          const res = Kin.donate(payload);
           if (res.error) { UI().toast(res.error, { error: true }); return; }
           UI().toast('Donation recorded');
           close();
@@ -440,13 +495,159 @@
           <button class="link-btn" type="button" data-new-donation>${UI().icon('plus', 14)} Add</button>
         </div>
         ${all.length
-          ? `<div class="list">${all.map(thankRow).join('')}</div>`
-          : emptyBlock('gift', 'No donations yet', 'Record a one-off gift or regular giving — it stays separate from money you lend or borrow.')}
+          ? `<div class="list">${all.map(donationRow).join('')}</div>`
+          : emptyBlock('gift', 'No donations yet', 'Record a one-off gift or regular giving — to a contact, a monk, a charity, or an anonymous person.')}
         <p class="muted small pad center"><button class="btn btn-ghost sm" type="button" data-new-donation>${UI().icon('plus', 15)} Record donation</button></p>
       </section>
     `;
 
     root.querySelectorAll('[data-new-donation]').forEach((b) =>
       b.addEventListener('click', openDonationForm));
+    root.querySelectorAll('[data-del-donation]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const id = b.getAttribute('data-del-donation');
+        const ok = await UI().confirm({
+          title: 'Delete donation?',
+          message: 'This donation record will be removed.',
+          confirmText: 'Delete',
+          danger: true
+        });
+        if (ok) {
+          Kin.deleteThank(id);
+          UI().toast('Donation deleted');
+          Kin.rerender();
+        }
+      }));
   };
+  /* ------------------------------------------------------- money record view */
+
+  Kin.views.record = function (root) {
+    const settlements = (Kin.settlements && Kin.settlements()) || [];
+    const eventExpenses = (Kin.expenses && Kin.expenses('')) || [];
+    const linkedExpenses = eventExpenses.filter((x) => x.eventId);
+    const donations = Kin.thanks().filter((t) => t.kind === 'donation');
+
+    const expenseSettlements = settlements.filter((r) => r.kind === 'expense');
+    const settledExpenseRefs = new Set(expenseSettlements.map((r) => r.refId));
+    // Settled event money already appears as one clean settlement row; keep the rest here.
+    const openLinkedExpenses = linkedExpenses
+      .filter((x) => !x.settled && !settledExpenseRefs.has(x.id))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const settledTotal = settlements.reduce((n, r) => n + (Number(r.amount) || 0), 0);
+    const eventTotal = openLinkedExpenses.reduce((n, x) => n + (Number(x.amount) || 0), 0);
+    const donationGiven = donations
+      .filter((t) => t.direction !== 'from_them')
+      .reduce((n, t) => n + (Number(t.amount) || 0), 0);
+    const donationReceived = donations
+      .filter((t) => t.direction === 'from_them')
+      .reduce((n, t) => n + (Number(t.amount) || 0), 0);
+
+    const settlementRow = (r) => {
+      const c = r.personId ? Kin.getContact(r.personId) : null;
+      const who = c ? Kin.displayName(c) : (r.personId ? 'Unknown person' : '—');
+      const ev = r.eventId ? Kin.getEvent(r.eventId) : null;
+      const label = r.kind === 'expense'
+        ? (r.title || 'Shared expense')
+        : (r.direction === 'out' ? 'Lent — settled' : 'Borrowed — settled');
+      return `
+        <div class="row">
+          <span class="row-icon-wrap record-icon">${UI().icon(r.kind === 'expense' ? 'receipt' : 'check', 18)}</span>
+          <span class="row-main">
+            <span class="row-title">${UI().esc(label)}</span>
+            <span class="row-sub">${UI().esc(who)}${ev ? ` · ${UI().esc(ev.title || ev.type)}` : ''} · ${UI().esc(r.date)}${r.note ? ` · ${UI().esc(r.note)}` : ''}</span>
+          </span>
+          <span class="row-cta">${UI().esc(Kin.money(r.amount))}</span>
+        </div>`;
+    };
+
+    const eventRow = (x) => {
+      const ev = Kin.getEvent(x.eventId);
+      const typeLabel = ev ? (ev.type === 'activity' ? 'Activity' : ev.type === 'trip' ? 'Trip' : 'Event') : 'Event';
+      return `
+        <div class="row">
+          <span class="row-icon-wrap event-icon">${UI().icon('calendar', 18)}</span>
+          <span class="row-main">
+            <span class="row-title">${UI().esc(x.title || 'Shared expense')}</span>
+            <span class="row-sub">${UI().esc(typeLabel)}${ev ? ` · ${UI().esc(ev.title || '')}` : ''} · ${UI().esc(x.date)}</span>
+          </span>
+          <span class="row-cta">${UI().esc(Kin.money(x.amount))}</span>
+        </div>`;
+    };
+
+    Kin.setHeader({
+      title: 'Money Record',
+      subtitle: 'Settlements, events & giving',
+      back: true
+    });
+
+    root.innerHTML = `
+      <section class="insights-hero record-hero">
+        <div class="insights-hero-glow"></div>
+        <p class="insights-hero-kicker">${UI().icon('receipt', 14)} The clean record</p>
+        <h2>${UI().esc(Kin.money(settledTotal + eventTotal + donationGiven))} recorded</h2>
+        <div class="insights-hero-chips">
+          <span class="hero-chip">${UI().icon('check', 14)} ${settlements.length} settlements</span>
+          <span class="hero-chip">${UI().icon('calendar', 14)} ${openLinkedExpenses.length} event/activity</span>
+          <span class="hero-chip">${UI().icon('gift', 14)} ${donations.length} donations</span>
+        </div>
+      </section>
+
+      <section class="card card-record">
+        <div class="stat-grid">
+          ${tile('Settlements', UI().esc(Kin.money(settledTotal)), 'money-pos')}
+          ${tile('Event & activity', UI().esc(Kin.money(eventTotal)), 'warm')}
+          ${tile('Donations given', UI().esc(Kin.money(donationGiven)), 'money-neg')}
+          ${tile('Donations received', UI().esc(Kin.money(donationReceived)))}
+        </div>
+      </section>
+
+      <section class="card card-record">
+        <div class="section-head">
+          <h3 class="card-title">${UI().icon('check', 15)} Settlements</h3>
+          <span class="chip chip-sm">${settlements.length}</span>
+        </div>
+        ${settlements.length
+          ? `<div class="list">${settlements.map(settlementRow).join('')}</div>`
+          : emptyBlock('check', 'No settlements yet', 'When a debt or shared expense is settled, it is saved here as one clean record — no partial payment details.')}
+        <p class="muted small pad">One row per completed settlement. Partial repayments stay on the original money card.</p>
+      </section>
+
+      <section class="card card-record">
+        <div class="section-head">
+          <h3 class="card-title">${UI().icon('calendar', 15)} Event & activity money</h3>
+          <span class="chip chip-sm">${openLinkedExpenses.length}</span>
+        </div>
+        ${openLinkedExpenses.length
+          ? `<div class="list">${openLinkedExpenses.map(eventRow).join('')}</div>`
+          : emptyBlock('calendar', 'No open event money', 'Shared expenses added to a trip, visit or activity appear here until they are settled.')}
+      </section>
+
+      <section class="card card-record">
+        <div class="section-head">
+          <h3 class="card-title">${UI().icon('gift', 15)} Donations</h3>
+          <span class="chip chip-sm">${donations.length}</span>
+        </div>
+        ${donations.length
+          ? `<div class="list">${donations.map(donationRow).join('')}</div>`
+          : emptyBlock('gift', 'No donations yet', 'Donations to contacts, monks, charities or anonymous people will be listed here.')}
+      </section>
+    `;
+
+    root.querySelectorAll('[data-del-donation]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const id = b.getAttribute('data-del-donation');
+        const ok = await UI().confirm({
+          title: 'Delete donation?',
+          message: 'This donation record will be removed.',
+          confirmText: 'Delete',
+          danger: true
+        });
+        if (ok) {
+          Kin.deleteThank(id);
+          UI().toast('Donation deleted');
+          Kin.rerender();
+        }
+      }));
+  };
+
 })(window);

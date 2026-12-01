@@ -301,8 +301,7 @@
         { icon: 'edit', label: 'Edit', onClick: () => openContactForm(c) },
         { icon: 'share', label: 'Share contact', onClick: () => Kin.share.contact(c) },
         { icon: 'qr', label: 'QR code', onClick: () => Kin.share.contactQR(c) },
-        { icon: 'link', label: 'Add link', onClick: () => chooseRelation(c) },
-        { icon: 'heart', label: 'Record special thanks', onClick: () => Kin.openSpecialThanks(c) }
+        { icon: 'link', label: 'Add link', onClick: () => chooseRelation(c) }
       ]
     });
 
@@ -1124,7 +1123,7 @@
   function openSpecialThanks(person) {
     return new Promise((resolve) => {
       let settled = false;
-      const kinds = Kin.THANK_KINDS.map((k) => `<option value="${UI().esc(k.value)}">${UI().esc(k.label)}</option>`).join('');
+      const kinds = Kin.THANK_KINDS.filter((k) => k.value !== 'donation').map((k) => `<option value="${UI().esc(k.value)}">${UI().esc(k.label)}</option>`).join('');
       const dirs = `<option value="from_me">I gave them</option><option value="from_them">They gave me</option>`;
       UI().sheet({
         title: 'Record special thanks',

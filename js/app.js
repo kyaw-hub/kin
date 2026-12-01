@@ -30,7 +30,8 @@
     { re: /^\/households\/?$/, view: 'households', tab: 'households' },
     { re: /^\/household\/(.+?)\/?$/, view: 'household', tab: 'households' },
     { re: /^\/thanks\/?$/, view: 'thanks', tab: 'thanks' },
-    { re: /^\/donations\/?$/, view: 'donations', tab: 'donations' }
+    { re: /^\/donations\/?$/, view: 'donations', tab: 'donations' },
+    { re: /^\/record\/?$/, view: 'record', tab: 'record' }
   ];
 
   /* ---------------------------------------------------------------- header */
@@ -79,7 +80,8 @@
       { id: 'insights', label: 'Insights', icon: 'chart' },
       { id: 'households', label: 'Households', icon: 'home' },
       { id: 'thanks', label: 'Special Thanks', icon: 'heart' },
-      { id: 'donations', label: 'Donations', icon: 'gift' }
+      { id: 'donations', label: 'Donations', icon: 'gift' },
+      { id: 'record', label: 'Money Record', icon: 'receipt' }
     ];
     const el = document.getElementById('tabbar');
     el.innerHTML = `<div class="tab-scroll">${tabs.map((t) => `
@@ -94,6 +96,14 @@
     document.querySelectorAll('#tabbar .tab').forEach((el) => {
       el.classList.toggle('active', el.getAttribute('data-tab') === currentTab);
     });
+    const active = document.querySelector('#tabbar .tab.active');
+    const bar = document.getElementById('tabbar');
+    if (active && bar && typeof bar.scrollTo === 'function') {
+      const left = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
+      try { bar.scrollTo({ left: Math.max(0, left), behavior: 'smooth' }); } catch (e) { /* older browsers */ }
+    } else if (active && typeof active.scrollIntoView === 'function') {
+      try { active.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* older browsers */ }
+    }
   }
 
   /* ---------------------------------------------------------------- render */
@@ -115,6 +125,7 @@
     const root = document.getElementById('view');
 
     root.className = 'view';
+    root.setAttribute('data-tab', route.tab || 'home');
     root.innerHTML = '';
     markTab(route.tab);
     try {

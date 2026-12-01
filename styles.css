@@ -1837,3 +1837,179 @@ input, select, textarea { font: inherit; color: inherit; }
 
 /* Section heads inside accent cards: keep the heading flush. */
 .section-head .card-title { padding: 0; font-size: 12px; }
+
+/* ================================================== v10: dopamine neubrutalism */
+
+:root {
+  --ink: #171412;
+  --hard-shadow: 4px 4px 0 var(--ink);
+  --hard-shadow-sm: 2px 2px 0 var(--ink);
+  --dop-green: #12b886;
+  --dop-blue: #3a86ff;
+  --dop-teal: #20b8a6;
+  --dop-orange: #f08c00;
+  --dop-yellow: #f59e0b;
+  --dop-purple: #9b5de5;
+  --dop-violet: #8b5cf6;
+  --dop-red: #e5484d;
+  --dop-cyan: #00b4d8;
+  --dop-navy: #0b7285;
+}
+
+[data-theme="dark"] {
+  --ink: #f2eadb;
+  --hard-shadow: 4px 4px 0 #000;
+  --hard-shadow-sm: 2px 2px 0 #000;
+}
+
+body {
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1px);
+  background-size: 17px 17px;
+}
+
+/* Per-tab colour system: every card and tab picks up the section colour. */
+#view[data-tab="home"] { --section: var(--dop-green); }
+#view[data-tab="people"] { --section: var(--dop-blue); }
+#view[data-tab="tree"] { --section: var(--dop-teal); }
+#view[data-tab="dates"] { --section: var(--dop-orange); }
+#view[data-tab="moments"] { --section: var(--dop-purple); }
+#view[data-tab="activities"] { --section: var(--dop-cyan); }
+#view[data-tab="insights"] { --section: var(--dop-green); }
+#view[data-tab="households"] { --section: var(--dop-orange); }
+#view[data-tab="thanks"] { --section: var(--dop-red); }
+#view[data-tab="donations"] { --section: var(--dop-violet); }
+#view[data-tab="record"] { --section: var(--dop-navy); }
+
+#view .card {
+  border: 2px solid var(--ink);
+  border-top: 6px solid var(--section, var(--accent));
+  border-radius: 18px;
+  box-shadow: var(--hard-shadow);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--section, var(--accent)) 10%, var(--surface)) 0%,
+    var(--surface) 58%);
+}
+#view .card .card-title { color: var(--section, var(--accent)); }
+#view .card .card-title .i { color: var(--section, var(--accent)); }
+
+#view .list {
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: var(--hard-shadow-sm);
+  background: var(--surface);
+}
+#view .row + .row { border-top: 1.5px solid color-mix(in srgb, var(--ink) 22%, var(--line)); }
+
+#view .stat {
+  border: 2px solid var(--ink);
+  box-shadow: var(--hard-shadow-sm);
+  background: color-mix(in srgb, var(--section, var(--accent)) 14%, var(--surface));
+}
+#view .stat::before { display: none; }
+
+/* Neubrutalist controls */
+.btn, .chip, .seg-btn, .tab {
+  border: 2px solid var(--ink);
+  box-shadow: var(--hard-shadow-sm);
+}
+.btn { border-radius: 13px; font-weight: 760; }
+.btn:active { transform: translate(2px, 2px); box-shadow: none; }
+.btn-primary { background: var(--section, var(--accent)); color: #fff; }
+.btn-ghost { background: var(--surface); }
+.btn-danger { background: var(--dop-red); color: #fff; }
+
+.chip { border-radius: 10px; font-weight: 700; background: var(--surface); }
+.chip-accent, .chip-received { background: color-mix(in srgb, var(--dop-green) 18%, var(--surface)); color: var(--dop-green); }
+.chip-warm, .chip-given { background: color-mix(in srgb, var(--dop-orange) 18%, var(--surface)); color: var(--dop-orange); }
+.chip-thanks { background: color-mix(in srgb, var(--dop-violet) 18%, var(--surface)); color: var(--dop-violet); }
+
+.field input, .field textarea, .field select, .select {
+  border: 2px solid var(--ink);
+  box-shadow: var(--hard-shadow-sm);
+  background: var(--surface);
+}
+.field input:focus, .field textarea:focus, .field select:focus, .select:focus {
+  border-color: var(--section, var(--accent));
+  box-shadow: 2px 2px 0 var(--section, var(--accent));
+}
+
+.searchbar { border: 2px solid var(--ink); box-shadow: var(--hard-shadow-sm); }
+.row-icon-wrap { border: 2px solid var(--ink); box-shadow: var(--hard-shadow-sm); }
+.avatar { border: 2px solid var(--ink); }
+
+.topbar { border-bottom: 3px solid var(--ink); background: var(--surface); }
+.topbar h1 { font-weight: 800; letter-spacing: -0.03em; }
+.topbar-actions .icon-btn { border: 2px solid var(--ink); box-shadow: var(--hard-shadow-sm); background: var(--surface); }
+.topbar-actions .icon-btn:active, .topbar.has-back .icon-btn:active { transform: translate(2px, 2px); box-shadow: none; }
+
+.section-head .link-btn {
+  border: 2px solid var(--section, var(--ink));
+  box-shadow: 2px 2px 0 var(--section, var(--ink));
+  background: var(--surface);
+  color: var(--section, var(--accent));
+  padding: 4px 8px;
+  border-radius: 9px;
+  font-weight: 760;
+}
+.section-head .link-btn:active { transform: translate(2px, 2px); box-shadow: none; }
+
+.insights-hero { border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); border-radius: 20px; }
+.insights-hero h2 { font-weight: 850; }
+.hero-chip { border: 2px solid rgba(255,255,255,0.72); font-weight: 750; }
+
+.sheet { border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
+.toast { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); font-weight: 700; }
+.empty.compact { border: 2px dashed color-mix(in srgb, var(--section, var(--ink)) 55%, var(--line)); border-radius: 14px; margin: 10px 14px; }
+
+/* Bottom navigation: scroll from the very first tab to the very last. */
+.tabbar {
+  justify-content: flex-start;
+  border-top: 3px solid var(--ink);
+  background: var(--surface);
+  box-shadow: 0 -3px 0 color-mix(in srgb, var(--ink) 10%, transparent);
+  scroll-padding-inline: 12px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+.tab-scroll { margin-inline: 0; padding-inline: 4px; }
+#tabbar .tab {
+  --tab-accent: var(--accent);
+  background: color-mix(in srgb, var(--tab-accent) 10%, var(--surface));
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  color: var(--text-2);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+#tabbar .tab.active {
+  color: var(--tab-accent);
+  background: color-mix(in srgb, var(--tab-accent) 18%, var(--surface));
+  border-color: var(--tab-accent);
+  box-shadow: 3px 3px 0 var(--tab-accent);
+  transform: translateY(-2px);
+}
+#tabbar .tab.active::after {
+  top: auto;
+  bottom: 2px;
+  width: 16px;
+  height: 3px;
+  background: var(--tab-accent);
+}
+
+#tabbar .tab[data-tab="home"] { --tab-accent: var(--dop-green); }
+#tabbar .tab[data-tab="people"] { --tab-accent: var(--dop-blue); }
+#tabbar .tab[data-tab="tree"] { --tab-accent: var(--dop-teal); }
+#tabbar .tab[data-tab="dates"] { --tab-accent: var(--dop-orange); }
+#tabbar .tab[data-tab="moments"] { --tab-accent: var(--dop-purple); }
+#tabbar .tab[data-tab="activities"] { --tab-accent: var(--dop-cyan); }
+#tabbar .tab[data-tab="insights"] { --tab-accent: var(--dop-green); }
+#tabbar .tab[data-tab="households"] { --tab-accent: var(--dop-orange); }
+#tabbar .tab[data-tab="thanks"] { --tab-accent: var(--dop-red); }
+#tabbar .tab[data-tab="donations"] { --tab-accent: var(--dop-violet); }
+#tabbar .tab[data-tab="record"] { --tab-accent: var(--dop-navy); }
+
+/* Money record + donation accents */
+.card-record { --section: var(--dop-navy); }
+.record-hero { background: linear-gradient(135deg, #0b7285 0%, #3a86ff 58%, #8b5cf6 100%); box-shadow: 6px 6px 0 var(--ink); }
+.record-icon { background: color-mix(in srgb, var(--dop-navy) 18%, var(--surface)); color: var(--dop-navy); }
+.event-icon { background: color-mix(in srgb, var(--dop-orange) 18%, var(--surface)); color: var(--dop-orange); }
+.donation-icon { background: color-mix(in srgb, var(--dop-violet) 18%, var(--surface)); color: var(--dop-violet); }

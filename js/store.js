@@ -5,7 +5,7 @@
   const IDB_NAME = 'kin-db';
   const IDB_STORE = 'kv';
   const LS_KEY = 'kin-state-v1';
-  const SCHEMA = 8;
+  const SCHEMA = 9;
 
   const ACTIVITY_CATEGORIES = [
     { value: 'sport', label: 'Sport', emoji: '⚽' },
@@ -111,6 +111,7 @@
       expenses: [],
       thanks: [],
       households: [],
+      settlements: [],
       updatedAt: Date.now()
     };
   }
@@ -218,6 +219,74 @@
   }
 
   /* -------------------------------------------------------------- migrate */
+
+  /* --------------------------------------------------------- settlements */
+
+  function settlementFromDebt(d) {
+    return {
+      id: uid('sr'),
+      kind: 'debt',
+      refId: d.id,
+      personId: d.personId || '',
+      title: d.direction === 'out' ? 'Lent settlement' : 'Borrowed settlement',
+      amount: round2(Number(d.amount) || 0),
+      date: d.settledAt || d.date || todayYMD(),
+      direction: d.direction || 'out',
+      eventId: '',
+      note: String(d.note || '').slice(0, 200),
+      createdAt: Date.now()
+    };
+  }
+
+  function settlementFromExpense(x) {
+    return {
+      id: uid('sr'),
+      kind: 'expense',
+      refId: x.id,
+      personId: x.paidBy || '',
+      title: x.title || 'Shared expense',
+      amount: round2(Number(x.amount) || 0),
+      date: x.settledAt || x.date || todayYMD(),
+      direction: '',
+      eventId: x.eventId || '',
+      note: String(x.note || '').slice(0, 200),
+      createdAt: Date.now()
+    };
+  }
+
+  function normalizeSettlement(r) {
+    if (!r || typeof r !== 'object') return null;
+    const amount = round2(Number(r.amount) || 0);
+    if (!(amount > 0)) return null;
+    return {
+      id: r.id || uid('sr'),
+      kind: r.kind === 'expense' ? 'expense' : 'debt',
+      refId: String(r.refId || ''),
+      personId: String(r.personId || ''),
+      title: String(r.title || '').slice(0, 120),
+      amount,
+      date: parseYMD(r.date) ? r.date : todayYMD(),
+      direction: r.direction === 'in' ? 'in' : r.direction === 'out' ? 'out' : '',
+      eventId: String(r.eventId || ''),
+      note: String(r.note || '').slice(0, 200),
+      createdAt: r.createdAt || Date.now()
+    };
+  }
+
+  function recordSettlement(record) {
+    if (!record || !record.refId) return null;
+    state.settlements = (state.settlements || []).filter((r) => r.refId !== record.refId);
+    state.settlements.push(record);
+    return record;
+  }
+
+  function dropSettlement(refId) {
+    state.settlements = (state.settlements || []).filter((r) => r.refId !== refId);
+  }
+
+  function settlements() {
+    return (state.settlements || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  }
 
   function migrate(input) {
     const base = blankState();
@@ -384,8 +453,9 @@
     }));
 
     s.thanks = Array.isArray(s.thanks) ? s.thanks.filter((t) => t && typeof t === 'object').map((t) => ({
-      id: t.id || uid('th'), personId: t.personId, kind: t.kind || 'help', amount: t.amount || 0,
-      title: String(t.title || '').slice(0, 120), date: String(t.date || '').slice(0, 10),
+      id: t.id || uid('th'), personId: t.personId || '', kind: t.kind || 'help', amount: round2(Number(t.amount) || 0),
+      personName: String(t.personName || '').slice(0, 120), anonymous: !!t.anonymous,
+      title: String(t.title || '').slice(0, 120), date: parseYMD(t.date) ? t.date : todayYMD(),
       note: String(t.note || '').slice(0, 200), direction: t.direction || 'receiver', createdAt: t.createdAt || Date.now()
     })) : [];
     s.households = Array.isArray(s.households) ? s.households.filter((h) => h && typeof h === 'object').map((h) => ({
@@ -394,6 +464,18 @@
       people: Array.isArray(h.people) ? h.people.filter((x) => ids.has(x)) : [],
       createdAt: h.createdAt || Date.now()
     })) : [];
+    if (Array.isArray(input && input.settlements)) {
+      s.settlements = input.settlements.map(normalizeSettlement).filter(Boolean);
+    } else {
+      // First load of pre-schema-9 data: snapshot already-settled debts and expenses once.
+      s.settlements = [];
+      s.debts.filter((d) => d.settled && d.direction !== 'give').forEach((d) => {
+        s.settlements.push(settlementFromDebt(d));
+      });
+      s.expenses.filter((x) => x.settled).forEach((x) => {
+        s.settlements.push(settlementFromExpense(x));
+      });
+    }
     if (s.settings.meId && !ids.has(s.settings.meId)) s.settings.meId = null;
     return s;
   }
@@ -596,6 +678,16 @@
   }
 
   function deleteContact(id) {
+    const person = getContact(id);
+    state.debts.filter((d) => d.personId === id).forEach((d) => dropSettlement(d.id));
+    state.expenses.filter((x) => x.paidBy === id).forEach((x) => dropSettlement(x.id));
+    // Keep the name on gifts and thanks so they still read well after the contact is gone.
+    state.thanks.forEach((t) => {
+      if (t.personId === id) {
+        if (!t.personName && person) t.personName = displayName(person);
+        t.personId = '';
+      }
+    });
     state.contacts = state.contacts.filter((c) => c.id !== id);
     state.relationships = state.relationships.filter((r) => r.a !== id && r.b !== id);
     state.events.forEach((e) => {
@@ -794,6 +886,7 @@
 
   function deleteDebt(id) {
     state.debts = state.debts.filter((d) => d.id !== id);
+    dropSettlement(id);
     commit();
   }
 
@@ -803,6 +896,8 @@
     d.settled = settled !== false;
     d.settledAt = d.settled ? todayYMD() : '';
     d.updatedAt = Date.now();
+    if (d.settled && d.direction !== 'give') recordSettlement(settlementFromDebt(d));
+    else dropSettlement(d.id);
     commit();
     return d;
   }
@@ -830,7 +925,11 @@
       note: String(note || '').slice(0, 200),
       createdAt: Date.now()
     }]);
-    if (debtRemaining(d) <= 0) { d.settled = true; d.settledAt = todayYMD(); }
+    if (debtRemaining(d) <= 0) {
+      d.settled = true;
+      d.settledAt = todayYMD();
+      recordSettlement(settlementFromDebt(d));
+    }
     d.updatedAt = Date.now();
     commit();
     return { debt: d, remaining: debtRemaining(d) };
@@ -840,7 +939,11 @@
     const d = state.debts.find((x) => x.id === id);
     if (!d) return null;
     d.repayments = (d.repayments || []).filter((r) => r.id !== repaymentId);
-    if (d.settled && debtRemaining(d) > 0) { d.settled = false; d.settledAt = ''; }
+    if (d.settled && debtRemaining(d) > 0) {
+      d.settled = false;
+      d.settledAt = '';
+      dropSettlement(d.id);
+    }
     d.updatedAt = Date.now();
     commit();
     return d;
@@ -890,6 +993,7 @@
 
   function deleteExpense(id) {
     state.expenses = state.expenses.filter((x) => x.id !== id);
+    dropSettlement(id);
     commit();
   }
 
@@ -899,6 +1003,8 @@
     x.settled = settled !== false;
     x.settledAt = x.settled ? todayYMD() : '';
     x.updatedAt = Date.now();
+    if (x.settled) recordSettlement(settlementFromExpense(x));
+    else dropSettlement(x.id);
     commit();
     return x;
   }
@@ -955,16 +1061,17 @@
   /* --------------------------------------------------------- special thanks */
 
   function blankThank() {
-    return { id: uid('th'), personId: '', kind: 'money_help', title: '', date: todayYMD(), note: '', createdAt: Date.now() };
+    return { id: uid('th'), personId: '', personName: '', anonymous: false, kind: 'money_help', title: '', amount: 0, date: todayYMD(), note: '', createdAt: Date.now() };
   }
 
   function addThank(data, direction) {
     const t = Object.assign({}, blankThank(), data || {});
     if (t.personId && !getContact(t.personId)) return { error: 'Pick a person first.' };
-    t.kind = THANK_KINDS.some((k) => k.value === t.kind) ? t.kind : 'other';
+    t.kind = THANK_KINDS.some((k) => k.value === t.kind) && t.kind !== 'donation' ? t.kind : 'other';
     t.title = String(t.title || '').slice(0, 120);
     t.date = parseYMD(t.date) ? t.date : todayYMD();
     t.note = String(t.note || '').slice(0, 200);
+    t.personName = String(t.personName || '').slice(0, 120);
     t.direction = direction || 'receiver'; // who receives the help
     t.id = t.id || uid('th');
     state.thanks.push(t);
@@ -972,9 +1079,23 @@
     return { thank: t };
   }
 
-  function donate(amount, note, direction = 'from_me', personId = '') {
-    const t = Object.assign({}, blankThank(), { amount: round2(Number(amount)), kind: 'donation', title: '', date: todayYMD(), note: String(note || '').slice(0,200), direction, personId });
-    if (!getContact(t.personId)) return { error: 'Pick a person first.' };
+  function donate(input, note, direction, personId) {
+    const data = (input && typeof input === 'object')
+      ? input
+      : { amount: input, note, direction, personId };
+    const t = Object.assign({}, blankThank(), {
+      amount: round2(Number(data.amount)),
+      kind: 'donation',
+      title: String(data.title || '').slice(0, 120),
+      date: parseYMD(data.date) ? data.date : todayYMD(),
+      note: String(data.note || '').slice(0, 200),
+      direction: data.direction === 'from_them' ? 'from_them' : 'from_me',
+      personId: data.personId && getContact(data.personId) ? data.personId : '',
+      personName: String(data.personName || '').trim().slice(0, 120),
+      anonymous: !!data.anonymous
+    });
+    if (!(t.amount > 0)) return { error: 'Enter an amount.' };
+    if (!t.personId && !t.personName) t.anonymous = true;
     t.id = t.id || uid('d');
     state.thanks.push(t);
     commit();
@@ -995,6 +1116,15 @@
   }
 
   function getThank(id) { return state.thanks.find((t) => t.id === id) || null; }
+
+  function thankName(t) {
+    if (!t) return '';
+    if (t.personId) {
+      const c = getContact(t.personId);
+      if (c) return displayName(c);
+    }
+    return t.personName || (t.anonymous ? 'Anonymous' : '');
+  }
 
   function thanks(personId) {
     return (personId ? state.thanks.filter((t) => t.personId === personId) : state.thanks).slice().sort((a,b) => String(b.date).localeCompare(String(a.date)));
@@ -1426,13 +1556,17 @@
       (next.expenses || []).forEach((x) => {
         if (!expIds.has(x.id)) state.expenses.push(x);
       });
-      const thIds = new Set(next.thanks.map((t) => t.id || 'th'));
+      const thIds = new Set(state.thanks.map((t) => t.id || 'th'));
       (next.thanks || []).forEach((t) => {
         if (!thIds.has(t.id)) state.thanks.push(t);
       });
-      const hhIds = new Set(next.households.map((h) => h.id || 'hh'));
+      const hhIds = new Set(state.households.map((h) => h.id || 'hh'));
       (next.households || []).forEach((h) => {
         if (!hhIds.has(h.id)) state.households.push(h);
+      });
+      const srIds = new Set((state.settlements || []).map((r) => r.id));
+      (next.settlements || []).forEach((r) => {
+        if (!srIds.has(r.id)) state.settlements.push(r);
       });
       if (!state.settings.meId && next.settings.meId) state.settings.meId = next.settings.meId;
     } else {
@@ -1873,6 +2007,7 @@
     deleteDebt,
     settleDebt,
     thanks,
+    thankName,
     householdOf,
     peopleAtAddress,
     visitHousehold,
@@ -1900,6 +2035,7 @@
     expenseBalances,
     personMoney,
     moneySummary,
+    settlements,
     money,
     round2
   };
