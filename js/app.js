@@ -27,10 +27,10 @@
     { re: /^\/join\/?(\?.*)?$/, view: 'join', tab: 'tree' },
     { re: /^\/restore\/?(\?.*)?$/, view: 'restore', tab: 'home' },
     { re: /^\/insights\/?$/, view: 'insights', tab: 'insights' },
-    { re: /^\/households\/?$/, view: 'household', tab: 'households' },
+    { re: /^\/households\/?$/, view: 'households', tab: 'households' },
     { re: /^\/household\/(.+?)\/?$/, view: 'household', tab: 'households' },
-    { re: /^\/thanks\/?$/, view: 'insights', tab: 'thanks' },
-    { re: /^\/donations\/?$/, view: 'insights', tab: 'donations' }
+    { re: /^\/thanks\/?$/, view: 'thanks', tab: 'thanks' },
+    { re: /^\/donations\/?$/, view: 'donations', tab: 'donations' }
   ];
 
   /* ---------------------------------------------------------------- header */

@@ -347,17 +347,13 @@
     const allDebts = Kin.debts().filter((d) => d.personId === c.id);
     const thanks = (Kin.thanks && Kin.thanks(c.id)) || [];
 
-    // Build full transaction history: debts (settled + active), repayments, shared expenses, thanks
+    // Money-only transaction history: thanks live in their own card below.
     const tx = [];
     allDebts.forEach((d) => {
       tx.push({ kind: 'debt', label: d.direction === 'out' ? 'Lent' : d.direction === 'in' ? 'Borrowed' : 'Gift', amount: d.amount, date: d.date, direction: d.direction, settled: d.settled, note: d.note, id: d.id });
       (d.repayments || []).forEach((r) => tx.push({ kind: 'repayment', label: 'Repayment', amount: r.amount, date: r.date, direction: 'in', note: r.note, id: r.id, parent: d.id }));
     });
     shared.forEach((x) => tx.push({ kind: 'expense', label: x.title, amount: x.amount, date: x.date, settled: x.settled, note: x.note, id: x.id }));
-    thanks.forEach((t) => {
-      const k = Kin.THANK_KINDS.find((tk) => tk.value === t.kind) || { label: 'Thanks', icon: 'sparkle' };
-      tx.push({ kind: 'thank', label: t.title || k.label, amount: t.amount || null, date: t.date, direction: t.direction || 'receiver', kindIcon: k.icon, note: t.note, id: t.id });
-    });
     tx.sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const recentTx = tx.slice(0, 12);
 
@@ -377,10 +373,6 @@
         icon = 'repeat'; cls = 'money-pos'; dirText = ' · repaid';
       } else if (t.kind === 'expense') {
         icon = 'receipt'; cls = 'muted'; dirText = t.settled ? ' settled' : '';
-      } else if (t.kind === 'thank') {
-        icon = t.kindIcon || 'sparkle'; cls = 'warm';
-        const dmap = { from_me: ' · I gave', from_them: ' · they gave' };
-        dirText = dmap[t.direction] || '';
       }
       const amt = t.amount != null ? ` · ${UI().esc(Kin.money(t.amount))}` : '';
       return `
@@ -391,7 +383,21 @@
             <span class="row-sub">${UI().esc(t.date)}${dirText}${t.note ? ` · ${UI().esc(t.note)}` : ''}</span>
           </span>
         </div>`;
-    }).join('') : `<p class="muted small pad">No transactions with ${UI().esc(c.first || 'them')} yet. Lend, borrow, split an expense, or record a special thanks.</p>`;
+    }).join('') : `<p class="muted small pad">No money transactions with ${UI().esc(c.first || 'them')} yet. Lend, borrow or split an expense to see it here.</p>`;
+
+    const thanksRows = thanks.length ? thanks.map((t) => {
+      const k = Kin.THANK_KINDS.find((tk) => tk.value === t.kind) || { label: 'Thanks', icon: 'sparkle' };
+      const dir = t.direction === 'from_me' ? 'I gave' : t.direction === 'from_them' ? 'They gave' : '';
+      const amt = t.amount ? ` · ${UI().esc(Kin.money(t.amount))}` : '';
+      return `
+        <div class="row thanks-row">
+          <span class="row-icon-wrap thanks-icon">${UI().icon(k.icon, 18)}</span>
+          <span class="row-main">
+            <span class="row-title">${UI().esc(t.title || k.label)}${amt}</span>
+            <span class="row-sub">${UI().esc(t.date)}${dir ? ` · ${dir}` : ''}${t.note ? ` · ${UI().esc(t.note)}` : ''}</span>
+          </span>
+        </div>`;
+    }).join('') : '';
 
     return `
       <section class="card">
@@ -432,6 +438,14 @@
           <button class="btn btn-ghost sm" type="button" data-lend>${UI().icon('arrowUpRight', 16)} Lent</button>
           <button class="btn btn-ghost sm" type="button" data-borrow>${UI().icon('arrowDownLeft', 16)} Borrowed</button>
         </div>
+      </section>
+
+      <section class="card card-thanks">
+        <div class="section-head">
+          <h3 class="card-title">${UI().icon('heart', 15)} Special thanks</h3>
+          <button class="link-btn" type="button" data-add-thanks>${UI().icon('plus', 14)} Record</button>
+        </div>
+        ${thanks.length ? `<div class="list">${thanksRows}</div>` : `<p class="muted small pad">No special thanks yet. Record gratitude, gifts or care — it never creates a debt.</p>`}
       </section>`;
   }
 
@@ -440,6 +454,10 @@
     if (lend) lend.addEventListener('click', () => debtSheet(c, 'out'));
     const borrow = root.querySelector('[data-borrow]');
     if (borrow) borrow.addEventListener('click', () => debtSheet(c, 'in'));
+    const addThanks = root.querySelector('[data-add-thanks]');
+    if (addThanks) addThanks.addEventListener('click', () => {
+      if (Kin.openSpecialThanks) Kin.openSpecialThanks(c);
+    });
     root.querySelectorAll('[data-settle-debt]').forEach((b) => b.addEventListener('click', () => {
       const d = Kin.getDebt(b.getAttribute('data-settle-debt'));
       if (d) { Kin.settleDebt(d.id, true); UI().toast('Marked as settled'); }

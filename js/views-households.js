@@ -23,7 +23,6 @@
   Kin.views.households = function (root) {
     const s = Kin.state();
     const households = Kin.households();
-    const householdsWithPeople = households.filter((h) => h.people && h.people.length > 0);
 
     Kin.setHeader({
       title: 'Households',
@@ -33,34 +32,46 @@
     });
 
     root.innerHTML = `
-      ${householdsWithPeople.length ? `
-        <section class="card">
+      <section class="insights-hero households-hero">
+        <div class="insights-hero-glow"></div>
+        <p class="insights-hero-kicker">${UI().icon('home', 14)} Homes in your circle</p>
+        <h2>${households.length} household${households.length === 1 ? '' : 's'}</h2>
+        <div class="insights-hero-chips">
+          <span class="hero-chip">${UI().icon('users', 14)} ${households.reduce((n, h) => n + (h.people || []).length, 0)} residents</span>
+          <span class="hero-chip">${UI().icon('clock', 14)} ${households.reduce((n, h) => n + Kin.events().filter((e) => e.type === 'visit' && (e.householdId === h.id || e.household === h.id)).length, 0)} visits</span>
+        </div>
+      </section>
+
+      <section class="card card-households">
+        <div class="section-head">
           <h3 class="card-title">${UI().icon('users', 15)} Your households</h3>
+          <button class="link-btn" type="button" data-new-household>${UI().icon('plus', 14)} Add</button>
+        </div>
+        ${households.length ? `
           <div class="list">
-            ${householdsWithPeople.map((h) => `
+            ${households.map((h) => `
               <a class="row row-link" href="#/household/${encodeURIComponent(h.id)}">
                 ${UI().icon('home', 24)}
                 <span class="row-main">
                   <span class="row-title">${UI().esc(h.name || 'Unnamed household')}</span>
-                  <span class="row-sub">${h.people.length} resident${h.people.length === 1 ? '' : 's'} · ${UI().esc(addressText(h.address) || 'No address set')}</span>
+                  <span class="row-sub">${(h.people || []).length} resident${(h.people || []).length === 1 ? '' : 's'} · ${UI().esc(addressText(h.address) || 'No address set')}</span>
                 </span>
                 ${UI().icon('chevron', 18)}
               </a>
             `).join('')}
-          </div>
-        </section>` : ''}
+          </div>` : `
+          <div class="empty compact">${UI().icon('home', 32)}<h3>No households yet</h3><p>Create your first household to group people who live together.</p></div>`}
+      </section>
+
       <section class="card card-plain">
         <h3 class="card-title">${UI().icon('plus', 15)} Create new</h3>
         <p class="muted small">Group people who share an address. A visit to the household records a meet-up for all residents at once.</p>
         <button class="btn btn-primary block" type="button" data-new-household>${UI().icon('plus', 16)} Add household</button>
       </section>
-      ${!householdsWithPeople.length ? `
-      <section class="card card-plain">
-        <div class="empty compact">${UI().icon('home', 32)}<h3>No households yet</h3><p>Create your first household to group people who live together.</p></div>
-      </section>` : ''}
     `;
 
-    root.querySelector('[data-new-household]')?.addEventListener('click', () => openHouseholdForm(null));
+    root.querySelectorAll('[data-new-household]').forEach((b) =>
+      b.addEventListener('click', () => openHouseholdForm(null)));
   };
 
   /* ------------------------------------------------------ detail view */
@@ -253,7 +264,7 @@
           const date = form.querySelector('[name="date"]').value;
           const note = form.querySelector('[name="note"]').value || '';
           if (!date) { UI().toast('Pick a date', { error: true }); return; }
-          const res = Kin.visitHousehold(h.id, { date, note });
+          const res = Kin.visitHousehold(h.id, date, note, people);
           if (res.error) { UI().toast(res.error, { error: true }); return; }
           UI().toast('Visit recorded for all residents');
           close();

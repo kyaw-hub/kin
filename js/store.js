@@ -324,6 +324,7 @@
       direction: e.direction === 'in' || e.direction === 'out' ? e.direction : '',
       via: String(e.via || ''),
       activityId: e.activityId && actIds.has(e.activityId) ? e.activityId : '',
+      householdId: String(e.householdId || ''),
       attendance: Array.isArray(e.attendance) ? e.attendance.filter((att) => att && ids.has(att.personId)).map((att) => ({
         personId: att.personId,
         status: ['attending', 'busy', 'maybe'].includes(att.status) ? att.status : 'attending',
@@ -1059,7 +1060,7 @@
     const h = getHousehold(householdId);
     if (!h) return { error: 'Household not found.' };
     const attendees = (people && people.length) ? people : h.people;
-    const e = addEvent({ type: 'visit', title: 'Visit ' + h.name, date, place: h.address.city || h.address.street || 'their home', people: attendees, notes: note || 'Visited household' });
+    const e = addEvent({ type: 'visit', householdId: h.id, title: 'Visit ' + h.name, date, place: h.address.city || h.address.street || 'their home', people: attendees, notes: note || 'Visited household' });
     return e;
   }
 
@@ -1179,6 +1180,7 @@
       people: [],
       direction: '',
       via: '',
+      householdId: '',
       meetups: [],
       createdAt: now,
       updatedAt: now

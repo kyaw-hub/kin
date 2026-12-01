@@ -1678,3 +1678,162 @@ input, select, textarea { font: inherit; color: inherit; }
 /* Pulse animation for new/notified items */
 @keyframes pulse-soft { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
 .pulse-soft { animation: pulse-soft 2s ease-in-out infinite; }
+
+/* ============================================ v9: separated tabs + premium insights */
+
+:root {
+  --violet: #7b5aa6;
+  --violet-soft: #efe9f7;
+}
+
+[data-theme="dark"] {
+  --violet: #b49adb;
+  --violet-soft: #2b2438;
+}
+
+/* Per-tab accent colours */
+#tabbar .tab[data-tab="people"] { --tab-accent: var(--blue); --tab-soft: var(--blue-soft); }
+#tabbar .tab[data-tab="tree"] { --tab-accent: var(--accent); --tab-soft: var(--accent-soft); }
+#tabbar .tab[data-tab="dates"] { --tab-accent: var(--warm); --tab-soft: var(--warm-soft); }
+#tabbar .tab[data-tab="moments"] { --tab-accent: var(--violet); --tab-soft: var(--violet-soft); }
+#tabbar .tab[data-tab="activities"] { --tab-accent: var(--blue); --tab-soft: var(--blue-soft); }
+#tabbar .tab[data-tab="insights"] { --tab-accent: var(--accent); --tab-soft: var(--accent-soft); }
+#tabbar .tab[data-tab="households"] { --tab-accent: var(--warm); --tab-soft: var(--warm-soft); }
+#tabbar .tab[data-tab="thanks"] { --tab-accent: var(--danger); --tab-soft: var(--danger-soft); }
+#tabbar .tab[data-tab="donations"] { --tab-accent: var(--violet); --tab-soft: var(--violet-soft); }
+
+#tabbar .tab.active { color: var(--tab-accent, var(--accent)); background: var(--tab-soft, var(--accent-soft)); }
+#tabbar .tab.active::after { background: var(--tab-accent, var(--accent)); }
+
+/* Section accent cards */
+.card-money { --section: var(--accent); }
+.card-social { --section: var(--blue); }
+.card-households { --section: var(--warm); }
+.card-thanks { --section: var(--danger); }
+.card-donations { --section: var(--violet); }
+.card-history { --section: var(--text-2); }
+
+.card-money, .card-social, .card-households, .card-thanks, .card-donations, .card-history {
+  border-top: 3px solid var(--section);
+}
+.card-money > .card-title,
+.card-social > .card-title,
+.card-households > .card-title,
+.card-thanks > .card-title,
+.card-donations > .card-title,
+.card-history > .card-title,
+.card-money .section-head .card-title,
+.card-social .section-head .card-title,
+.card-households .section-head .card-title,
+.card-thanks .section-head .card-title,
+.card-donations .section-head .card-title,
+.card-history .section-head .card-title { color: var(--section); }
+.card-thanks .link-btn { color: var(--danger); }
+.card-households .link-btn { color: var(--warm); }
+.card-donations .link-btn { color: var(--violet); }
+.card-money .link-btn, .card-history .link-btn { color: var(--accent); }
+
+/* Premium hero banners */
+.insights-hero {
+  position: relative;
+  overflow: hidden;
+  margin: 4px 0 16px;
+  padding: 20px 18px 18px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #2f6f5e 0%, #41648f 58%, #7b5aa6 100%);
+  color: #fff;
+  box-shadow: 0 14px 34px rgba(47, 111, 94, 0.24);
+}
+.insights-hero-glow {
+  position: absolute;
+  top: -90px; right: -60px;
+  width: 240px; height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0) 68%);
+  pointer-events: none;
+}
+.insights-hero-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.88;
+  margin-bottom: 7px;
+}
+.insights-hero h2 {
+  font-size: 26px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin-bottom: 14px;
+  text-shadow: 0 1px 12px rgba(0,0,0,0.12);
+}
+.insights-hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.hero-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 12px;
+  font-weight: 620;
+  color: #fff;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.thanks-hero { background: linear-gradient(135deg, #b0433a 0%, #b0682a 56%, #7b5aa6 100%); box-shadow: 0 14px 34px rgba(176, 67, 58, 0.24); }
+.donations-hero { background: linear-gradient(135deg, #7b5aa6 0%, #41648f 55%, #2f6f5e 100%); box-shadow: 0 14px 34px rgba(123, 90, 166, 0.26); }
+.households-hero { background: linear-gradient(135deg, #b0682a 0%, #c98a3e 52%, #2f6f5e 100%); box-shadow: 0 14px 34px rgba(176, 104, 42, 0.24); }
+
+/* Chart colours */
+.chart-fill.money-pos { background: linear-gradient(90deg, var(--accent), #5cb596); }
+.chart-fill.money-neg { background: linear-gradient(90deg, var(--danger), #e0837a); }
+.chart-fill.warm { background: linear-gradient(90deg, var(--warm), #d99a5b); }
+
+/* Thanks rows */
+.row-icon-wrap {
+  width: 38px; height: 38px;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--section, var(--accent));
+  flex: none;
+}
+.thanks-icon { background: var(--danger-soft); color: var(--danger); }
+.thanks-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.thanks-amount { font-size: 12.5px; font-weight: 700; color: var(--text-2); }
+.thanks-donation-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 16px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.thanks-donation-line strong { color: var(--warm); }
+
+.chip-given { background: var(--warm-soft); color: var(--warm); }
+.chip-received { background: var(--accent-soft); color: var(--accent); }
+.chip-thanks { background: var(--violet-soft); color: var(--violet); }
+
+/* Compact empty states */
+.empty.compact { padding: 26px 18px; gap: 6px; }
+.empty.compact .i { color: var(--section, var(--accent)); stroke: var(--section, var(--accent)); opacity: 0.55; }
+.empty.compact h3 { font-size: 16px; }
+.empty.compact p { font-size: 13px; line-height: 1.45; }
+
+/* Person money card thanks separation */
+.card-thanks .row + .row { border-top: 1px solid var(--line); }
+
+/* Section heads inside accent cards: keep the heading flush. */
+.section-head .card-title { padding: 0; font-size: 12px; }
