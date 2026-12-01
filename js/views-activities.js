@@ -160,7 +160,7 @@
             return p ? `<span class="chip chip-person chip-sm" data-rem-usual="${UI().esc(pId)}">${UI().avatar(p, 22)}<span>${UI().esc(Kin.displayName(p))}</span>${UI().icon('x', 12)}</span>` : '';
           }).join('')}</div>
           <small class="hint">People who usually join. You can change who attends each session.</small>
-        </div>
+        </label>
         <label class="field"><span>Active</span>
           <div class="switch-row">
             <input type="checkbox" name="active" ${a.active !== false ? 'checked' : ''} />
@@ -174,6 +174,7 @@
     UI().sheet({
       title: isNew ? 'Add activity' : 'Edit activity',
       subtitle: isNew ? 'A regular get-together with friends' : '',
+      full: true,
       body,
       footer: `
         <button class="btn btn-ghost" type="button" data-cancel>Cancel</button>

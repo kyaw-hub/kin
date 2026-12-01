@@ -529,7 +529,17 @@ input, select, textarea { font: inherit; color: inherit; }
   overflow: hidden;
 }
 .sheet-wrap.open .sheet { transform: none; opacity: 1; }
-.sheet-full { height: 94vh; height: 94dvh; max-height: 94vh; max-height: 94dvh; }
+/* Full-screen editor: fills the phone, with a roomy centred dialog on desktop. */
+.sheet-full {
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  max-width: 100%;
+  border-radius: 0;
+}
+.sheet-full .sheet-grab { display: none; }
+.sheet-full .sheet-head { padding-top: calc(12px + env(safe-area-inset-top)); }
+.sheet-full .sheet-body { padding-bottom: 40px; }
 
 .sheet-grab {
   width: 38px; height: 4px;
@@ -555,7 +565,7 @@ input, select, textarea { font: inherit; color: inherit; }
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
-.sheet-full .sheet-body { padding-bottom: 30px; }
+.sheet-full .sheet-body { padding-bottom: 40px; }
 .sheet-foot {
   display: flex;
   gap: 9px;
@@ -757,7 +767,15 @@ input, select, textarea { font: inherit; color: inherit; }
   .sheet { border-radius: 22px; margin-bottom: 28px; max-height: 88vh; }
   .sheet-wrap { align-items: center; }
   .sheet-foot .btn { flex: 0 0 auto; min-width: 130px; }
-  .sheet-full { height: auto; max-height: 88vh; }
+  .sheet-full {
+    height: 90vh;
+    height: 90dvh;
+    max-height: 90vh;
+    max-height: 90dvh;
+    max-width: 720px;
+    border-radius: 22px;
+    margin-bottom: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
