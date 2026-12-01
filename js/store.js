@@ -339,10 +339,17 @@
       id: d.id || uid('d'),
       personId: d.personId,
       amount: round2(Number(d.amount)),
-      direction: d.direction === 'in' ? 'in' : 'out',
+      direction: ['in', 'give'].includes(d.direction) ? d.direction : 'out',
       date: parseYMD(d.date) ? d.date : todayYMD(),
       dueDate: parseYMD(d.dueDate) ? d.dueDate : '',
       note: String(d.note || '').slice(0, 200),
+      repayments: Array.isArray(d.repayments) ? d.repayments.filter((r) => r && Number(r.amount) > 0).map((r) => ({
+        id: r.id || uid('rp'),
+        amount: round2(Number(r.amount)),
+        date: parseYMD(r.date) ? r.date : todayYMD(),
+        note: String(r.note || '').slice(0, 200),
+        createdAt: r.createdAt || Date.now()
+      })) : [],
       settled: !!d.settled,
       settledAt: d.settledAt || '',
       createdAt: d.createdAt || Date.now(),
@@ -729,7 +736,7 @@
   function blankDebt() {
     return {
       id: uid('d'), personId: '', amount: 0, direction: 'out', date: todayYMD(),
-      dueDate: '', note: '', settled: false, settledAt: '',
+      dueDate: '', note: '', repayments: [], settled: false, settledAt: '',
       createdAt: Date.now(), updatedAt: Date.now()
     };
   }
@@ -741,10 +748,11 @@
     if (!getContact(d.personId)) return { error: 'Pick a person first.' };
     d.amount = round2(Number(d.amount));
     if (!(d.amount > 0)) return { error: 'Enter an amount.' };
-    d.direction = d.direction === 'in' ? 'in' : 'out';
+    d.direction = ['in', 'give'].includes(d.direction) ? d.direction : 'out';
     d.date = parseYMD(d.date) ? d.date : todayYMD();
     d.dueDate = parseYMD(d.dueDate) ? d.dueDate : '';
     d.note = String(d.note || '').slice(0, 200);
+    d.repayments = [];
     d.settled = false;
     d.settledAt = '';
     d.id = d.id || uid('d');
@@ -772,6 +780,45 @@
     if (!d) return null;
     d.settled = settled !== false;
     d.settledAt = d.settled ? todayYMD() : '';
+    d.updatedAt = Date.now();
+    commit();
+    return d;
+  }
+
+  /* how much of a debt is still outstanding (gifts are never outstanding) */
+  function debtRemaining(d) {
+    if (!d || d.direction === 'give' || d.settled) return 0;
+    const repaid = (d.repayments || []).reduce((n, r) => n + Number(r.amount || 0), 0);
+    return round2(Math.max(0, Number(d.amount) - repaid));
+  }
+
+  /* partial repayment — record any amount until the debt is fully covered */
+  function repayDebt(id, amount, date, note) {
+    const d = state.debts.find((x) => x.id === id);
+    if (!d) return { error: 'That entry is gone.' };
+    if (d.direction === 'give') return { error: 'A gift is never paid back.' };
+    if (d.settled) return { error: 'This one is already settled — reopen it first.' };
+    const remaining = debtRemaining(d);
+    const amt = round2(Number(amount));
+    if (!(amt > 0)) return { error: 'Enter an amount.' };
+    if (amt > remaining) return { error: `Only ${money(remaining)} is left on this one.` };
+    d.repayments = (d.repayments || []).concat([{
+      id: uid('rp'), amount: amt,
+      date: parseYMD(date) ? date : todayYMD(),
+      note: String(note || '').slice(0, 200),
+      createdAt: Date.now()
+    }]);
+    if (debtRemaining(d) <= 0) { d.settled = true; d.settledAt = todayYMD(); }
+    d.updatedAt = Date.now();
+    commit();
+    return { debt: d, remaining: debtRemaining(d) };
+  }
+
+  function removeRepayment(id, repaymentId) {
+    const d = state.debts.find((x) => x.id === id);
+    if (!d) return null;
+    d.repayments = (d.repayments || []).filter((r) => r.id !== repaymentId);
+    if (d.settled && debtRemaining(d) > 0) { d.settled = false; d.settledAt = ''; }
     d.updatedAt = Date.now();
     commit();
     return d;
@@ -861,7 +908,8 @@
   function personMoney(personId) {
     let net = 0;
     state.debts.forEach((d) => {
-      if (!d.settled && d.personId === personId) net += (d.direction === 'out' ? d.amount : -d.amount);
+      if (d.personId !== personId || d.direction === 'give') return;
+      net += (d.direction === 'out' ? 1 : -1) * debtRemaining(d);
     });
     const ex = expenseBalances('').find((b) => b.personId === personId);
     if (ex) net += ex.net;
@@ -871,12 +919,15 @@
   function moneySummary() {
     let lent = 0;
     let borrowed = 0;
+    let given = 0;
     state.debts.forEach((d) => {
+      if (d.direction === 'give') { given += d.amount; return; }
       if (d.settled) return;
-      if (d.direction === 'out') lent += d.amount;
-      else borrowed += d.amount;
+      const left = debtRemaining(d);
+      if (d.direction === 'out') lent += left;
+      else borrowed += left;
     });
-    return { lent: round2(lent), borrowed: round2(borrowed), net: round2(lent - borrowed) };
+    return { lent: round2(lent), borrowed: round2(borrowed), given: round2(given), net: round2(lent - borrowed) };
   }
 
   /* --------------------------------------------------------- relationships */
@@ -1677,6 +1728,9 @@
     updateDebt,
     deleteDebt,
     settleDebt,
+    debtRemaining,
+    repayDebt,
+    removeRepayment,
     expenses,
     getExpense: (id) => state.expenses.find((x) => x.id === id) || null,
     addExpense,

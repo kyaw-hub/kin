@@ -21,7 +21,8 @@
   function debtSheet(person, direction) {
     return new Promise((resolve) => {
       let settled = false;
-      let dir = direction === 'in' ? 'in' : 'out';
+      let dir = ['in', 'give'].includes(direction) ? direction : 'out';
+      const titleFor = (d) => d === 'give' ? 'Give away / donate' : d === 'in' ? 'Money borrowed' : 'Money lent';
 
       const body = `
         <form class="form" id="debt-form" autocomplete="off" novalidate>
@@ -29,32 +30,42 @@
             <div class="seg seg-inline" id="debt-dir">
               <button class="seg-btn ${dir === 'out' ? 'active' : ''}" type="button" data-dir="out">${UI().icon('arrowUpRight', 15)} I lent</button>
               <button class="seg-btn ${dir === 'in' ? 'active' : ''}" type="button" data-dir="in">${UI().icon('arrowDownLeft', 15)} I borrowed</button>
+              <button class="seg-btn ${dir === 'give' ? 'active' : ''}" type="button" data-dir="give">${UI().icon('heart', 15)} Give away</button>
             </div>
           </label>
           <label class="field"><span>Amount (${UI().esc(currencySymbol())})</span>
             <input name="amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" required /></label>
           <div class="field-grid">
             <label class="field"><span>Date</span><input name="date" type="date" value="${Kin.todayYMD()}" /></label>
-            <label class="field"><span>Due back (optional)</span><input name="due" type="date" /></label>
+            <label class="field" id="due-field"><span>Due back (optional)</span><input name="due" type="date" /></label>
           </div>
           <label class="field"><span>Note</span><textarea name="note" rows="2" placeholder="What was it for?"></textarea></label>
+          <p class="privacy-note" id="give-hint" hidden>${UI().icon('info', 13)} A gift, donation or prize is recorded for the story — it never counts as money owed and is never repaid.</p>
         </form>`;
 
       UI().sheet({
-        title: dir === 'out' ? 'Money lent' : 'Money borrowed',
+        title: titleFor(dir),
         subtitle: Kin.displayName(person),
         body,
         footer: `
           <button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
           <button class="btn btn-primary" type="button" data-save>${UI().icon('check', 18)} Save</button>`,
         onMount(el, close) {
-          el.querySelector('[data-cancel]').addEventListener('click', () => close());
+          const form = el.querySelector('#debt-form');
+          const syncDir = () => {
+            el.querySelectorAll('#debt-dir [data-dir]').forEach((x) => x.classList.toggle('active', x.getAttribute('data-dir') === dir));
+            el.querySelector('#due-field').hidden = dir === 'give';
+            el.querySelector('#give-hint').hidden = dir !== 'give';
+            const h = el.querySelector('.sheet-titles h2');
+            if (h) h.textContent = titleFor(dir);
+          };
           el.querySelectorAll('#debt-dir [data-dir]').forEach((b) => b.addEventListener('click', () => {
             dir = b.getAttribute('data-dir');
-            el.querySelectorAll('#debt-dir [data-dir]').forEach((x) => x.classList.toggle('active', x === b));
+            syncDir();
           }));
+          syncDir();
+          el.querySelector('[data-cancel]').addEventListener('click', () => close());
           el.querySelector('[data-save]').addEventListener('click', () => {
-            const form = el.querySelector('#debt-form');
             const get = (n) => (form.querySelector(`[name="${n}"]`) || {}).value || '';
             const amount = Number(get('amount'));
             if (!(amount > 0)) {
@@ -64,17 +75,108 @@
             }
             const res = Kin.addDebt({
               personId: person.id, amount, direction: dir,
-              date: get('date'), dueDate: get('due'), note: get('note')
+              date: get('date'), dueDate: dir === 'give' ? '' : get('due'), note: get('note')
             });
             if (res.error) { UI().toast(res.error, { error: true }); return; }
             settled = true;
             close();
-            UI().toast(dir === 'out' ? 'Lent recorded' : 'Borrow recorded');
+            UI().toast(dir === 'give' ? 'Gift recorded — nothing owed' : dir === 'out' ? 'Lent recorded' : 'Borrow recorded');
             resolve(res.debt);
           });
         },
         onClose() { if (!settled) resolve(null); }
       });
+    });
+  }
+
+  /* ------------------------------------------------------- repayment sheet */
+
+  function repaySheet(debt) {
+    return new Promise((resolve) => {
+      const left = Kin.debtRemaining(debt);
+      let settled = false;
+      UI().sheet({
+        title: 'Record a repayment',
+        subtitle: `${nameOf(debt.personId)} · ${Kin.money(left)} left`,
+        body: `
+          <form class="form" id="repay-form" autocomplete="off" novalidate>
+            <label class="field"><span>Amount repaid (${UI().esc(currencySymbol())})</span>
+              <input name="amount" type="number" inputmode="decimal" min="0" step="0.01" value="${left}" required /></label>
+            <label class="field"><span>Date</span><input name="date" type="date" value="${Kin.todayYMD()}" /></label>
+            <label class="field"><span>Note</span><input name="note" type="text" placeholder="e.g. part payment, cash, bank transfer" /></label>
+            <p class="privacy-note">${UI().icon('info', 13)} Pay back as much as you like — the balance goes down until it reaches zero.</p>
+          </form>`,
+        footer: `
+          <button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
+          <button class="btn btn-primary" type="button" data-save>${UI().icon('check', 18)} Save</button>`,
+        onMount(el, close) {
+          el.querySelector('[data-cancel]').addEventListener('click', () => close());
+          el.querySelector('[data-save]').addEventListener('click', () => {
+            const form = el.querySelector('#repay-form');
+            const get = (n) => (form.querySelector(`[name="${n}"]`) || {}).value || '';
+            const res = Kin.repayDebt(debt.id, get('amount'), get('date'), get('note'));
+            if (res.error) { UI().toast(res.error, { error: true }); return; }
+            settled = true;
+            close();
+            UI().toast(res.remaining <= 0 ? 'Fully repaid — settled' : `${Kin.money(Number(get('amount')))} repaid · ${Kin.money(res.remaining)} left`);
+            resolve(res.debt);
+          });
+        },
+        onClose() { if (!settled) resolve(null); }
+      });
+    });
+  }
+
+  /* --------------------------------------------------- repayment history */
+
+  function debtHistorySheet(debt) {
+    UI().sheet({
+      title: 'Repayment history',
+      subtitle: `${nameOf(debt.personId)} · ${Kin.money(debt.amount)}`,
+      body: `
+        <div id="repay-history"></div>
+        ${debt.direction === 'give' ? '' : `<button class="btn btn-ghost" type="button" data-add-repay>${UI().icon('plus', 16)} Add a repayment</button>`}`,
+      onMount(el, close) {
+        const draw = () => {
+          const d = Kin.getDebt(debt.id);
+          if (!d) return;
+          const reps = (d.repayments || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+          const left = Kin.debtRemaining(d);
+          const paid = Kin.round2(d.amount - left);
+          const pct = Math.min(100, Math.round((paid / d.amount) * 100));
+          el.querySelector('#repay-history').innerHTML = `
+            ${d.direction === 'give' ? `<p class="muted small pad">This was a gift — ${UI().esc(Kin.money(d.amount))}, nothing to pay back.</p>` : `
+            <div class="settle-box">
+              <div class="kv"><span>Total</span><span>${UI().esc(Kin.money(d.amount))}</span></div>
+              <div class="kv"><span>Repaid</span><span>${UI().esc(Kin.money(paid))}</span></div>
+              <div class="kv"><span>Left</span><span class="${left > 0 ? 'money-pos' : 'muted'}">${d.settled ? 'Settled' : UI().esc(Kin.money(left))}</span></div>
+              <div class="bar"><span style="width:${pct}%"></span></div>
+            </div>`}
+            ${reps.length ? reps.map((r) => `
+              <div class="row">
+                <span class="row-icon">${UI().icon('arrowDownLeft', 18)}</span>
+                <span class="row-main">
+                  <span class="row-title">${UI().esc(Kin.money(r.amount))}</span>
+                  <span class="row-sub">${UI().esc(r.date)}${r.note ? ` · ${UI().esc(r.note)}` : ''}</span>
+                </span>
+                <button class="icon-btn sm" type="button" data-rem-repay="${UI().esc(r.id)}" aria-label="Remove this repayment">${UI().icon('trash', 16)}</button>
+              </div>`).join('') : `<p class="muted small pad">${d.direction === 'give' ? '' : 'No repayments yet.'}</p>`}`;
+          el.querySelectorAll('[data-rem-repay]').forEach((b) => b.addEventListener('click', () => {
+            Kin.removeRepayment(d.id, b.getAttribute('data-rem-repay'));
+            UI().toast('Repayment removed');
+            draw();
+          }));
+        };
+        draw();
+        const add = el.querySelector('[data-add-repay]');
+        if (add) add.addEventListener('click', async () => {
+          const d = Kin.getDebt(debt.id);
+          if (!d) return;
+          await repaySheet(d);
+          draw();
+          close();
+        });
+      }
     });
   }
 

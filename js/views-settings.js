@@ -77,12 +77,10 @@
         <div class="stack">
           <button class="btn btn-ghost" type="button" data-export-json>${UI().icon('download', 18)} Export backup (.json)</button>
           <button class="btn btn-ghost" type="button" data-share-backup>${UI().icon('send', 18)} Share / Save backup</button>
-          <button class="btn btn-ghost" type="button" data-qr-backup>${UI().icon('qr', 18)} Quick transfer — all data in one QR</button>
           <button class="btn btn-ghost" type="button" data-import-json>${UI().icon('upload', 18)} Restore from backup</button>
           <button class="btn btn-ghost" type="button" data-export-ics>${UI().icon('calendar', 18)} Export birthdays (.ics)</button>
           <input type="file" id="import-input" accept="application/json,.json" hidden />
         </div>
-        <p class="muted small pad">The QR quick transfer packs everything except photos into one code — the other person scans it with their camera and merges it into their own Kin.</p>
       </section>
 
       <section class="card">
@@ -230,7 +228,6 @@
     });
 
     root.querySelector('[data-export-ics]').addEventListener('click', () => Kin.exportCalendar());
-    root.querySelector('[data-qr-backup]').addEventListener('click', () => Kin.share.dataQR());
 
     root.querySelector('[data-drive-setup]').addEventListener('click', () => openDriveSetup());
     root.querySelector('[data-drive-save]').addEventListener('click', async (ev) => {
