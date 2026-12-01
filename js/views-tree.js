@@ -4,6 +4,7 @@
 
   const UI = () => Kin.UI;
   const treeState = { extended: true };
+  Kin.treeState = treeState;
 
   function card(p, relation, size) {
     const b = Kin.nextBirthday(p.birthday);
@@ -23,45 +24,11 @@
       </div>`;
   }
 
-  function generation(label, people, relation, cls) {
-    if (!people.length) return '';
-    return `
-      <section class="gen ${cls || ''}">
-        <div class="gen-label">${UI().esc(label)}</div>
-        <div class="gen-row">${people.map((p) => card(p, typeof relation === 'function' ? relation(p) : relation)).join('')}</div>
-      </section>`;
-  }
-
-  function uniqueById(list) {
-    const map = new Map();
-    list.forEach((p) => { if (p) map.set(p.id, p); });
-    return Array.from(map.values());
-  }
-
-  Kin.views.tree = function (root) {
+  /* One shared derivation used by both the view and image/PDF export. */
+  function treeModel(focusId, extended) {
     const s = Kin.state();
-    if (!s.contacts.length) {
-      Kin.setHeader({ title: 'Family tree', subtitle: 'Nobody yet' });
-      root.innerHTML = `<div class="empty">
-        ${UI().icon('tree', 38)}
-        <h3>Build your family tree</h3>
-        <p>Add people first — then link them as parents, partners, siblings, children or friends. The tree builds itself from those links.</p>
-        <button class="btn btn-primary" type="button" data-add-first>${UI().icon('plus', 18)} Add a person</button>
-      </div>`;
-      return;
-    }
-
-    let focusId = Kin.treeFocus;
-    if (!focusId || !Kin.getContact(focusId)) {
-      focusId = (s.settings.meId && Kin.getContact(s.settings.meId)) ? s.settings.meId : s.contacts[0].id;
-    }
     const focus = Kin.getContact(focusId);
-
-    Kin.setHeader({
-      title: 'Family tree',
-      subtitle: treeState.extended ? 'Extended family — tap a card to centre' : 'Immediate family — tap a card to centre',
-      actions: [{ icon: 'search', label: 'Find someone', onClick: () => pickFocus() }]
-    });
+    if (!focus) return null;
 
     const parents = Kin.parentsOf(focus.id);
     const siblings = Kin.siblingsOf(focus.id);
@@ -85,8 +52,72 @@
     s.relationships.forEach((r) => { linked.add(r.a); linked.add(r.b); });
     const unlinked = s.contacts.filter((c) => !linked.has(c.id));
 
-    const hasFamily = parents.length || siblings.length || partners.length || children.length;
-    const hasExtended = grandparents.length || grandchildren.length || auntsUncles.length || cousins.length || niecesNephews.length;
+    const hasFamily = !!(parents.length || siblings.length || partners.length || children.length);
+    const hasExtended = !!(grandparents.length || grandchildren.length || auntsUncles.length || cousins.length || niecesNephews.length);
+
+    const rows = [];
+    if (extended) rows.push({ label: 'Grandparents', people: grandparents.map((p) => ({ p, relation: 'Grandparent' })) });
+    rows.push({ label: 'Parents', people: parents.map((p) => ({ p, relation: 'Parent' })) });
+    if (extended) rows.push({ label: 'Aunts & uncles', people: auntsUncles.map((p) => ({ p, relation: 'Aunt / uncle' })) });
+    rows.push({ label: 'Siblings', people: siblings.map((p) => ({ p, relation: 'Sibling' })) });
+    rows.push({
+      label: partners.length ? 'Partner & self' : 'This person',
+      self: true,
+      people: [{ p: focus, relation: 'You are here' }, ...partners.map((p) => ({ p, relation: 'Partner' }))]
+    });
+    if (extended) rows.push({ label: 'Cousins', people: cousins.map((p) => ({ p, relation: 'Cousin' })) });
+    rows.push({ label: 'Children', people: children.map((p) => ({ p, relation: 'Child' })) });
+    if (extended) rows.push({ label: 'Nieces & nephews', people: niecesNephews.map((p) => ({ p, relation: 'Niece / nephew' })) });
+    if (extended) rows.push({ label: 'Grandchildren', people: grandchildren.map((p) => ({ p, relation: 'Grandchild' })) });
+
+    return { focus, rows, friends, unlinked, hasFamily, hasExtended };
+  }
+  Kin.treeModel = treeModel;
+
+  function uniqueById(list) {
+    const map = new Map();
+    list.forEach((p) => { if (p) map.set(p.id, p); });
+    return Array.from(map.values());
+  }
+
+  function generation(label, items, cls) {
+    if (!items.length) return '';
+    return `
+      <section class="gen ${cls || ''}">
+        <div class="gen-label">${UI().esc(label)}</div>
+        <div class="gen-row">${items.map((it) => card(it.p, it.relation)).join('')}</div>
+      </section>`;
+  }
+
+  Kin.views.tree = function (root) {
+    const s = Kin.state();
+    if (!s.contacts.length) {
+      Kin.setHeader({ title: 'Family tree', subtitle: 'Nobody yet' });
+      root.innerHTML = `<div class="empty">
+        ${UI().icon('tree', 38)}
+        <h3>Build your family tree</h3>
+        <p>Add people first — then link them as parents, partners, siblings, children or friends. The tree builds itself from those links.</p>
+        <button class="btn btn-primary" type="button" data-add-first>${UI().icon('plus', 18)} Add a person</button>
+      </div>`;
+      return;
+    }
+
+    let focusId = Kin.treeFocus;
+    if (!focusId || !Kin.getContact(focusId)) {
+      focusId = (s.settings.meId && Kin.getContact(s.settings.meId)) ? s.settings.meId : s.contacts[0].id;
+    }
+    const model = treeModel(focusId, treeState.extended);
+    const { focus, rows, friends, unlinked, hasFamily, hasExtended } = model;
+
+    Kin.setHeader({
+      title: 'Family tree',
+      subtitle: treeState.extended ? 'Extended family — tap a card to centre' : 'Immediate family — tap a card to centre',
+      actions: [
+        { icon: 'search', label: 'Find someone', onClick: () => pickFocus() },
+        { icon: 'image', label: 'Export as image', onClick: () => Kin.share.treeImage() },
+        { icon: 'file', label: 'Export as PDF', onClick: () => Kin.share.treePDF() }
+      ]
+    });
 
     root.innerHTML = `
       <div class="tree-focus">
@@ -107,21 +138,12 @@
       </div>
 
       <div class="tree">
-        ${treeState.extended ? generation('Grandparents', grandparents, 'Grandparent') : ''}
-        ${generation('Parents', parents, 'Parent')}
-        ${treeState.extended ? generation('Aunts & uncles', auntsUncles, (p) => 'Aunt / uncle') : ''}
-        ${generation('Siblings', siblings, 'Sibling')}
-        <section class="gen gen-self">
-          <div class="gen-label">${partners.length ? 'Partner & self' : 'This person'}</div>
-          <div class="gen-row gen-row-self">
-            ${card(focus, 'You are here', 52)}
-            ${partners.map((p) => card(p, 'Partner')).join('')}
-          </div>
-        </section>
-        ${treeState.extended ? generation('Cousins', cousins, (p) => 'Cousin') : ''}
-        ${generation('Children', children, 'Child')}
-        ${treeState.extended ? generation('Nieces & nephews', niecesNephews, (p) => 'Niece / nephew') : ''}
-        ${treeState.extended ? generation('Grandchildren', grandchildren, 'Grandchild') : ''}
+        ${rows.map((r) => r.self
+          ? `<section class="gen gen-self">
+              <div class="gen-label">${UI().esc(r.label)}</div>
+              <div class="gen-row gen-row-self">${r.people.map((it) => card(it.p, it.relation, it.p.id === focus.id ? 52 : undefined)).join('')}</div>
+            </section>`
+          : generation(r.label, r.people)).join('')}
       </div>
 
       ${friends.length ? `<section class="card">

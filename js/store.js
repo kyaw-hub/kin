@@ -77,7 +77,7 @@
       relationships: [],
       events: [],
       settings: {
-        theme: 'system', reminderDays: 14, meId: null, sort: 'first',
+        theme: 'golden', reminderDays: 14, meId: null, sort: 'first',
         catchUpDays: 60, showCatchUp: true, lastBackupAt: null
       },
       activities: [],

@@ -1399,3 +1399,69 @@ input, select, textarea { font: inherit; color: inherit; }
   color: var(--accent-text);
 }
 .app-btn-call:active { background: var(--accent); opacity: 0.86; }
+
+/* ==================================================== v5.1: golden theme */
+
+[data-theme="golden"] {
+  --bg: #14110c;
+  --bg-2: #1b1710;
+  --surface: #201a12;
+  --surface-2: #2a2317;
+  --line: #3a2f1e;
+  --line-strong: #4d3f27;
+  --text: #f3ead7;
+  --text-2: #d8cbb2;
+  --muted: #a99a7e;
+  --accent: #d4af37;
+  --accent-text: #241a05;
+  --accent-soft: #33290f;
+  --blue: #8fb0dd;
+  --blue-soft: #1e2836;
+  --warm: #e0b25c;
+  --warm-soft: #33270f;
+  --danger: #e0837a;
+  --danger-soft: #3a2523;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 34px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+/* Premium gold accents. Body copy stays solid ivory — gold is reserved
+   for actions, active states and headings so words stay easy to read. */
+
+[data-theme="golden"] .topbar {
+  box-shadow: 0 1px 0 rgba(212, 175, 55, 0.28);
+}
+
+[data-theme="golden"] .btn-primary {
+  background: linear-gradient(135deg, #f3d98b 0%, #d4af37 48%, #b8860b 100%);
+  color: #241a05;
+  font-weight: 650;
+  box-shadow: 0 2px 12px rgba(212, 175, 55, 0.22);
+}
+[data-theme="golden"] .btn-primary:active { box-shadow: 0 1px 4px rgba(212, 175, 55, 0.2); }
+
+[data-theme="golden"] .tab.active { color: var(--accent); }
+[data-theme="golden"] .tab.active::after {
+  background: linear-gradient(90deg, #f3d98b, #b8860b);
+}
+
+[data-theme="golden"] .chip-accent {
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.22), rgba(184, 134, 11, 0.16));
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: #e8c96a;
+}
+
+[data-theme="golden"] .avatar { box-shadow: 0 0 0 1.5px rgba(212, 175, 55, 0.4); }
+
+[data-theme="golden"] .seg-btn.active { color: var(--accent); }
+
+[data-theme="golden"] .hero h2,
+[data-theme="golden"] .tree-focus-who h2 {
+  background: linear-gradient(120deg, #f7e7b0, #d4af37 55%, #e8c96a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+[data-theme="golden"] .tree-card { border: 1px solid var(--line); }
+[data-theme="golden"] .tree-card:hover { border-color: rgba(212, 175, 55, 0.5); }

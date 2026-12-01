@@ -122,10 +122,14 @@
   function applyTheme() {
     const s = Kin.state();
     const pref = (s && s.settings.theme) || 'system';
-    const dark = pref === 'dark' || (pref === 'system' && global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    let theme = pref;
+    if (pref === 'system') {
+      theme = (global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+    if (!['light', 'dark', 'golden'].includes(theme)) theme = 'light';
+    document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#121413' : '#f7f4ee');
+    if (meta) meta.setAttribute('content', theme === 'golden' ? '#14110c' : theme === 'dark' ? '#121413' : '#f7f4ee');
   }
 
   /* --------------------------------------------------------------- install */

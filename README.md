@@ -5,7 +5,8 @@ phone numbers, addresses, jobs and school, gender and blood group, hobbies,
 extended family, friendships, birthdays, the visits and trips you share — a
 history of calls and messages, and the regular group activities you organise.
 Call or message people directly in Viber, Telegram, Messenger, WhatsApp,
-Signal or Instagram.
+Signal or Instagram. Share contacts as vCards and export the family tree as
+an image or PDF. Dressed in a premium golden theme by default.
 
 Everything is stored **on the device**. No account, no server, no tracking.
 
@@ -40,6 +41,10 @@ people you know in that city and links straight to the planner.
   groups colleagues by workplace
 - Person page split into three tabs: **About**, **Family**, **History**
 - Quick actions: Call, Message, Apps, Log a visit, Map
+- **Share a contact** — the share button on any person sends a standard
+  `.vcf` vCard (name, phones, email, address, birthday, notes) to the
+  phone's share sheet, or saves the file. The People list can share
+  everyone at once as a single `.vcf`
 
 **Family tree**
 - Link people as parent, partner, sibling, child or **friend**
@@ -48,6 +53,8 @@ people you know in that city and links straight to the planner.
   nephews and grandchildren — derived automatically from the links
 - Siblings inferred from shared parents; loops are blocked
 - Friendships are symmetric and shown on the person page and the tree
+- **Export the tree as a PNG image or a PDF** (header buttons) — drawn
+  on-device in the current theme, ready to share or print
 
 **Contact history**
 - Log calls, messages and social-app catch-ups (WhatsApp, Facebook, Instagram,
@@ -93,7 +100,13 @@ people you know in that city and links straight to the planner.
 - **Optional Google Drive backup** — save a copy to your own Drive and restore
   from it later. Uses a free Google OAuth client ID you create once (Settings
   has the steps); Kin only sees the “Kin backups” folder it creates
+- Contact sharing as `.vcf` vCards, tree export as PNG / PDF
 - “Explore a sample family” to try everything before entering your own data
+
+**Appearance**
+- Four themes: **Gold** (default — premium dark espresso with gold accents),
+  Light, Dark and System. Gold keeps body text solid ivory for readability;
+  gold is reserved for buttons, active states and headings
 
 ---
 
@@ -147,6 +160,7 @@ kin/
 │   ├── store.js            state, IndexedDB, relationships, events, activities, ICS
 │   ├── ui.js               icons, sheets, pickers, toasts, avatars, formatting
 │   ├── drive.js            optional Google Drive backup (client-side OAuth)
+│   ├── share.js            vCard contact sharing, tree PNG / PDF export
 │   ├── views-home.js       dashboard + catch-up list
 │   ├── views-moments.js    visits / trips / events / calls: list, detail, editors
 │   ├── views-plan.js       trip planner (city → people → meetups)
@@ -213,6 +227,10 @@ schema 5 adds activities, session attendance and the Drive client ID.
 
 ## Version history
 
+- **5.1** — Share contacts as `.vcf` vCards (single or everyone at once);
+  export the family tree as a **PNG image or PDF**, drawn on-device in the
+  current theme; premium **golden theme** (default) with gold accents that
+  keep body text solid and readable; Light / Dark / System still available.
 - **5.0** — Regular group **activities** (weekly football, monthly hikes,
   occasional golf) with usual people, session logging and per-person attendance
   (attending / busy / maybe), open invitations, and an Activities tab (schema 5);

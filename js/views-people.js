@@ -90,7 +90,10 @@
       subtitle: s.contacts.length
         ? `${s.contacts.length} ${s.contacts.length === 1 ? 'person' : 'people'} · ${s.relationships.length} links`
         : 'Your family and friends',
-      actions: [{ icon: 'plus', label: 'Add person', onClick: () => openContactForm(null) }]
+      actions: [
+        ...(s.contacts.length ? [{ icon: 'share', label: 'Share all contacts', onClick: () => Kin.share.contacts(Kin.contacts()) }] : []),
+        { icon: 'plus', label: 'Add person', onClick: () => openContactForm(null) }
+      ]
     });
 
     const personRow = (c, override) => {
@@ -261,6 +264,7 @@
       back: true,
       actions: [
         { icon: 'edit', label: 'Edit', onClick: () => openContactForm(c) },
+        { icon: 'share', label: 'Share contact', onClick: () => Kin.share.contact(c) },
         { icon: 'link', label: 'Add link', onClick: () => chooseRelation(c) }
       ]
     });

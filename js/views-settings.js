@@ -31,7 +31,7 @@
         <div class="setting-row">
           <span>Theme</span>
           <div class="seg seg-inline">
-            ${['system', 'light', 'dark'].map((t) => `<button class="seg-btn ${s.settings.theme === t ? 'active' : ''}" type="button" data-theme="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
+            ${[['system', 'System'], ['light', 'Light'], ['dark', 'Dark'], ['golden', 'Gold']].map(([v, l]) => `<button class="seg-btn ${s.settings.theme === v ? 'active' : ''}" type="button" data-theme="${v}">${l}</button>`).join('')}
           </div>
         </div>
         <div class="setting-row">
@@ -116,7 +116,7 @@
 
       <section class="card card-plain">
         <h3 class="card-title">About</h3>
-        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, gender and blood group, hobbies, direct app links, birthdays, moments and contact history, regular group activities with attendance. No account, no servers, no tracking. Version 5.0.</p>
+        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, gender and blood group, hobbies, direct app links, birthdays, moments and contact history, regular group activities with attendance. Share contacts as vCards, export the family tree as an image or PDF. No account, no servers, no tracking. Version 5.1.</p>
       </section>
 
       <div class="danger-zone">
