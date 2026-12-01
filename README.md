@@ -5,8 +5,8 @@ phone numbers, addresses, jobs and school, gender and blood group, hobbies,
 extended family, friendships, birthdays, the visits and trips you share — a
 history of calls and messages, and the regular group activities you organise.
 Call or message people directly in Viber, Telegram, Messenger, WhatsApp,
-Signal or Instagram. Share contacts as vCards and export the family tree as
-an image or PDF. Dressed in a premium golden theme by default.
+Signal or Instagram. Share contacts as vCards or QR codes and export the
+family tree as an image or PDF. Dressed in a premium golden theme by default.
 
 Everything is stored **on the device**. No account, no server, no tracking.
 
@@ -45,6 +45,9 @@ people you know in that city and links straight to the planner.
   `.vcf` vCard (name, phones, email, address, birthday, notes) to the
   phone's share sheet, or saves the file. The People list can share
   everyone at once as a single `.vcf`
+- **QR code per contact** — the QR button creates a code containing the
+  contact. Scanning it opens Kin and offers “Add to my people” in one tap
+  (the data rides in the URL fragment, so nothing is uploaded)
 
 **Family tree**
 - Link people as parent, partner, sibling, child or **friend**
@@ -55,6 +58,8 @@ people you know in that city and links straight to the planner.
 - Friendships are symmetric and shown on the person page and the tree
 - **Export the tree as a PNG image or a PDF** (header buttons) — drawn
   on-device in the current theme, ready to share or print
+- **Share diagram** button under the focus card shares the tree diagram
+  image straight to the phone's share sheet
 
 **Contact history**
 - Log calls, messages and social-app catch-ups (WhatsApp, Facebook, Instagram,
@@ -100,7 +105,7 @@ people you know in that city and links straight to the planner.
 - **Optional Google Drive backup** — save a copy to your own Drive and restore
   from it later. Uses a free Google OAuth client ID you create once (Settings
   has the steps); Kin only sees the “Kin backups” folder it creates
-- Contact sharing as `.vcf` vCards, tree export as PNG / PDF
+- Contact sharing as `.vcf` vCards, per-contact QR codes, tree export as PNG / PDF
 - “Explore a sample family” to try everything before entering your own data
 
 **Appearance**
@@ -160,7 +165,8 @@ kin/
 │   ├── store.js            state, IndexedDB, relationships, events, activities, ICS
 │   ├── ui.js               icons, sheets, pickers, toasts, avatars, formatting
 │   ├── drive.js            optional Google Drive backup (client-side OAuth)
-│   ├── share.js            vCard contact sharing, tree PNG / PDF export
+│   ├── qr.js               dependency-free QR encoder (byte mode, ECC M)
+│   ├── share.js            vCard + QR contact sharing, tree PNG / PDF export
 │   ├── views-home.js       dashboard + catch-up list
 │   ├── views-moments.js    visits / trips / events / calls: list, detail, editors
 │   ├── views-plan.js       trip planner (city → people → meetups)
@@ -227,6 +233,10 @@ schema 5 adds activities, session attendance and the Drive client ID.
 
 ## Version history
 
+- **5.2** — Per-contact **QR codes**: scan to open Kin and add the person in
+  one tap (local, dependency-free QR encoder; data stays in the URL
+  fragment). Explicit **Share diagram** action for the family tree. Fixed
+  the bottom-tab indicator so it highlights **Activities** correctly.
 - **5.1** — Share contacts as `.vcf` vCards (single or everyone at once);
   export the family tree as a **PNG image or PDF**, drawn on-device in the
   current theme; premium **golden theme** (default) with gold accents that

@@ -21,8 +21,9 @@
     { re: /^\/plan\/(.+?)\/?$/, view: 'plan', tab: 'moments' },
     { re: /^\/catchup\/?$/, view: 'catchup', tab: 'home' },
     { re: /^\/settings\/?$/, view: 'settings', tab: 'home' },
-    { re: /^\/activities\/?$/, view: 'activities', tab: 'moments' },
-    { re: /^\/activity\/(.+?)\/?$/, view: 'activity', tab: 'moments' }
+    { re: /^\/activities\/?$/, view: 'activities', tab: 'activities' },
+    { re: /^\/activity\/(.+?)\/?$/, view: 'activity', tab: 'activities' },
+    { re: /^\/add\/?(\?.*)?$/, view: 'addContact', tab: 'people' }
   ];
 
   /* ---------------------------------------------------------------- header */

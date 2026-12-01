@@ -116,7 +116,7 @@
 
       <section class="card card-plain">
         <h3 class="card-title">About</h3>
-        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, gender and blood group, hobbies, direct app links, birthdays, moments and contact history, regular group activities with attendance. Share contacts as vCards, export the family tree as an image or PDF. No account, no servers, no tracking. Version 5.1.</p>
+        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, gender and blood group, hobbies, direct app links, birthdays, moments and contact history, regular group activities with attendance. Share contacts as vCards or QR codes, export the family tree as an image or PDF. No account, no servers, no tracking. Version 5.2.</p>
       </section>
 
       <div class="danger-zone">

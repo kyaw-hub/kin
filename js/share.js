@@ -326,12 +326,153 @@
     else if (out === 'downloaded') UI().toast('Tree PDF saved');
   }
 
+  /* ------------------------------------------------- QR contact sharing */
+
+  const ADD_BASE = 'https://kyaw-hub.github.io/kin/';
+
+  function addBase() {
+    if (global.location && (global.location.protocol === 'http:' || global.location.protocol === 'https:')) {
+      return global.location.origin + global.location.pathname;
+    }
+    return ADD_BASE;
+  }
+
+  function addUrl(c) {
+    const p = new URLSearchParams();
+    p.set('n', Kin.displayName(c));
+    const phone = (c.phones || []).find((x) => x && x.number);
+    if (phone) p.set('p', phone.number);
+    const email = (c.emails || []).find(Boolean);
+    if (email) p.set('e', email);
+    if (c.gender) p.set('g', c.gender);
+    if (c.bloodGroup) p.set('b', c.bloodGroup);
+    if (c.hobbies && c.hobbies.length) p.set('h', c.hobbies.join(','));
+    if (c.handles && c.handles.telegram) p.set('t', c.handles.telegram);
+    if (c.birthday && c.birthday.y) {
+      p.set('d', `${c.birthday.y}-${pad2(c.birthday.m)}-${pad2(c.birthday.d)}`);
+    }
+    const city = c.address && c.address.city;
+    if (city) p.set('c', city);
+    return `${addBase()}#/add?${p.toString()}`;
+  }
+
+  function parseAddHash(hash) {
+    const raw = String(hash || '').replace(/^#/, '');
+    const start = raw.indexOf('/add');
+    if (start < 0) return null;
+    const frag = raw.slice(start);
+    const q = frag.indexOf('?');
+    if (q < 0) return null;
+    const p = new URLSearchParams(frag.slice(q + 1));
+    const name = (p.get('n') || '').trim().slice(0, 80);
+    if (!name) return null;
+    const parts = name.split(/\s+/);
+    const first = parts.shift();
+    const last = parts.join(' ');
+    const bd = (p.get('d') || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const blood = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].includes(p.get('b')) ? p.get('b') : '';
+    const gender = ['female', 'male', 'other', 'unspecified'].includes(p.get('g')) ? p.get('g') : '';
+    return {
+      first,
+      last,
+      phones: p.get('p') ? [{ label: 'mobile', number: p.get('p').slice(0, 40) }] : [],
+      emails: p.get('e') ? [p.get('e').slice(0, 80)] : [],
+      gender,
+      bloodGroup: blood,
+      hobbies: (p.get('h') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 12),
+      handles: { viber: '', telegram: (p.get('t') || '').slice(0, 40), messenger: '', signal: '', instagram: '' },
+      birthday: bd ? { y: +bd[1], m: +bd[2], d: +bd[3] } : null,
+      address: p.get('c') ? { city: p.get('c').slice(0, 60) } : {}
+    };
+  }
+
+  async function contactQR(c) {
+    if (!c) return;
+    const canvas = Kin.QR.toCanvas(addUrl(c), 8);
+    if (!canvas) { UI().toast('Could not create the QR code', { error: true }); return; }
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    if (!blob) { UI().toast('Could not create the QR code', { error: true }); return; }
+    const name = Kin.displayName(c).replace(/\s+/g, '-');
+    const file = new File([blob], `kin-qr-${name}.png`, { type: 'image/png' });
+    const out = await shareFile(file, `${Kin.displayName(c)} — QR code`);
+    if (out === 'shared') UI().toast('QR code shared');
+    else if (out === 'downloaded') UI().toast('QR code saved — let them scan it');
+  }
+
+  /* ------------------------------------------- receiver: /add?… view */
+
+  Kin.views.addContact = function (root) {
+    const data = parseAddHash(global.location.hash);
+    Kin.setHeader({ title: 'Add contact', subtitle: 'From a Kin QR code', back: true });
+
+    if (!data) {
+      root.innerHTML = `<div class="empty">
+        ${UI().icon('info', 34)}
+        <h3>This link is incomplete</h3>
+        <p>The QR code did not contain a contact. Ask them to share it again.</p>
+        <a class="btn btn-primary" href="#/people">${UI().icon('people', 18)} Open my people</a>
+      </div>`;
+      return;
+    }
+
+    const phone = data.phones[0] ? data.phones[0].number : '';
+    const existing = phone
+      ? Kin.contacts().find((c) => (c.phones || []).some((x) => x && x.number === phone))
+      : null;
+
+    const chips = [
+      data.gender ? `<span class="chip chip-sm">${UI().esc(Kin.genderLabel(data.gender))}</span>` : '',
+      data.bloodGroup ? `<span class="chip chip-warm chip-sm">${UI().esc(data.bloodGroup)}</span>` : '',
+      ...data.hobbies.map((h) => `<span class="chip chip-hobby chip-sm">${UI().esc(h)}</span>`)
+    ].filter(Boolean).join('');
+
+    root.innerHTML = `
+      <div class="hero">
+        <div class="hero-text">
+          <h2>${UI().esc(Kin.displayName(data))}</h2>
+          <p class="muted small">${UI().esc([phone, data.emails[0], data.address.city].filter(Boolean).join(' · ') || 'Shared via a Kin QR code')}</p>
+          ${chips ? `<div class="chips">${chips}</div>` : ''}
+        </div>
+      </div>
+
+      ${existing ? `<section class="card card-soft">
+        <h3 class="card-title">Already in your people</h3>
+        <p class="muted small pad">${UI().esc(Kin.displayName(existing))} is already saved with this number.</p>
+        <div class="btn-row">
+          <a class="btn btn-primary sm" href="#/person/${encodeURIComponent(existing.id)}">${UI().icon('people', 16)} Open ${UI().esc(existing.first || 'them')}</a>
+          <button class="btn btn-ghost sm" type="button" data-add-anyway>Add as a new person</button>
+        </div>
+      </section>` : `<section class="card">
+        <h3 class="card-title">Add to my people?</h3>
+        <p class="muted small pad">Everything stays on this device. You can edit or delete it any time.</p>
+        <button class="btn btn-primary" type="button" data-add>${UI().icon('plus', 18)} Add ${UI().esc(data.first || 'this person')}</button>
+      </section>`}
+
+      <div class="danger-zone">
+        <a class="btn btn-ghost btn-danger-text" href="#/people">${UI().icon('x', 18)} Not now</a>
+      </div>
+    `;
+
+    const add = () => {
+      const created = Kin.addContact(data);
+      UI().toast(`${Kin.displayName(created)} added`);
+      global.location.hash = `#/person/${created.id}`;
+    };
+    const addBtn = root.querySelector('[data-add]');
+    if (addBtn) addBtn.addEventListener('click', add);
+    const anyway = root.querySelector('[data-add-anyway]');
+    if (anyway) anyway.addEventListener('click', add);
+  };
+
   Kin.share = {
     contact,
     contacts,
+    contactQR,
     treeImage,
     treePDF,
     vcardText,
-    buildPDF
+    buildPDF,
+    addUrl,
+    parseAddHash
   };
 })(window);

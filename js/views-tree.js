@@ -129,6 +129,7 @@
               <p class="muted small">${focus.birthday ? UI().esc(UI().birthdayText(focus.birthday)) : 'Centred on this person'}</p>
             </div>
           </div>
+          <button class="btn btn-ghost sm" type="button" data-share-tree>${UI().icon('share', 15)} Share diagram</button>
           <button class="btn btn-ghost sm" type="button" data-pick-focus>${UI().icon('search', 15)} Change</button>
         </div>
         <div class="seg seg-inline tree-mode">
@@ -185,6 +186,9 @@
 
     const change = root.querySelector('[data-pick-focus]');
     if (change) change.addEventListener('click', () => pickFocus(focus.id));
+
+    const shareTree = root.querySelector('[data-share-tree]');
+    if (shareTree) shareTree.addEventListener('click', () => Kin.share.treeImage());
 
     root.querySelectorAll('[data-tree-mode]').forEach((b) => b.addEventListener('click', () => {
       treeState.extended = b.getAttribute('data-tree-mode') === '1';

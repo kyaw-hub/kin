@@ -265,6 +265,7 @@
       actions: [
         { icon: 'edit', label: 'Edit', onClick: () => openContactForm(c) },
         { icon: 'share', label: 'Share contact', onClick: () => Kin.share.contact(c) },
+        { icon: 'qr', label: 'QR code', onClick: () => Kin.share.contactQR(c) },
         { icon: 'link', label: 'Add link', onClick: () => chooseRelation(c) }
       ]
     });
