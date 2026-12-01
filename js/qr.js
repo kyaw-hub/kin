@@ -1,6 +1,9 @@
-/* Kin — compact QR code generator (byte mode, ECC level M, versions 1-10).
+/* Kin — compact QR code generator (byte mode, versions 1-40, ECC level L or M).
    Dependency-free: GF(256) Reed-Solomon, matrix placement, masking.
-   Exposes Kin.QR.encode(text) -> { size, modules } and Kin.QR.toCanvas. */
+   Tables follow the ISO/IEC 18004 standard (same values as the well-known
+   Project Nayuki QR-Code-generator, MIT).
+   Exposes Kin.QR.encode(text, {level}) -> { size, modules, version, level },
+   Kin.QR.toCanvas(text, scale, opts) and Kin.QR.capacity(level). */
 (function (global) {
   'use strict';
 
@@ -48,34 +51,59 @@
     return res.slice(data.length);
   }
 
-  /* ------------------------------------- version tables (ECC level M) */
+  /* ------------------------------------- version tables (ISO/IEC 18004) */
 
   /* [ecCodewordsPerBlock, group1Blocks, group1Data, group2Blocks, group2Data] */
-  const TABLE = {
-    1: [10, 1, 16, 0, 0],
-    2: [16, 1, 28, 0, 0],
-    3: [26, 1, 44, 0, 0],
-    4: [18, 2, 32, 0, 0],
-    5: [24, 2, 43, 0, 0],
-    6: [16, 4, 27, 0, 0],
-    7: [18, 4, 31, 0, 0],
-    8: [22, 2, 38, 2, 39],
-    9: [22, 3, 36, 2, 37],
-    10: [26, 4, 43, 1, 44]
+  const ECC_CW = {
+    L: [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    M: [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28]
   };
-
-  const ALIGN = {
-    1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30],
-    6: [6, 34], 7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50]
+  const NUM_BLOCKS = {
+    L: [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
+    M: [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49]
   };
+  const LEVEL_BITS = { L: 1, M: 0 };
 
-  const VERSION_INFO = { 7: 0x07c94, 8: 0x085bc, 9: 0x09a99, 10: 0x0a4d3 };
-  const LEVEL_BITS = 0; /* M */
+  /* number of raw (data+ec+remainder) modules, before splitting into blocks */
+  function rawDataModules(ver) {
+    let result = (16 * ver + 128) * ver + 64;
+    if (ver >= 2) {
+      const numAlign = Math.floor(ver / 7) + 2;
+      result -= (25 * numAlign - 10) * numAlign - 55;
+      if (ver >= 7) result -= 36;
+    }
+    return result;
+  }
+
+  function alignPositions(ver) {
+    if (ver === 1) return [];
+    const numAlign = Math.floor(ver / 7) + 2;
+    const step = Math.floor((ver * 8 + numAlign * 3 + 5) / (numAlign * 4 - 4)) * 2;
+    const result = [6];
+    for (let pos = ver * 4 + 10; result.length < numAlign; pos -= step) result.splice(1, 0, pos);
+    return result;
+  }
+
+  function versionInfoBits(ver) {
+    let rem = ver;
+    for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+    return (ver << 12) | rem;
+  }
+
+  function tableFor(level, ver) {
+    const ec = ECC_CW[level][ver];
+    const numBlocks = NUM_BLOCKS[level][ver];
+    const raw = Math.floor(rawDataModules(ver) / 8);
+    const numShort = numBlocks - raw % numBlocks;
+    const shortLen = Math.floor(raw / numBlocks);
+    const d1 = shortLen - ec;
+    return [ec, numShort, d1, numBlocks - numShort, d1 + 1];
+  }
 
   /* ------------------------------------------------------ data encoding */
 
-  function dataCodewords(bytes, version) {
-    const [, g1, d1, g2, d2] = TABLE[version];
+  function dataCodewords(bytes, level, version) {
+    const [, g1, d1, g2, d2] = tableFor(level, version);
     const total = g1 * d1 + g2 * d2;
     const bits = [];
     const push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
@@ -99,8 +127,8 @@
     return data;
   }
 
-  function interleave(data, version) {
-    const [ec, g1, d1, g2, d2] = TABLE[version];
+  function interleave(data, level, version) {
+    const [ec, g1, d1, g2, d2] = tableFor(level, version);
     const blocks = [];
     let off = 0;
     for (let i = 0; i < g1; i++) { blocks.push(data.slice(off, off + d1)); off += d1; }
@@ -115,8 +143,8 @@
 
   /* ------------------------------------------------------ matrix drawing */
 
-  function formatBits(mask) {
-    const data = (LEVEL_BITS << 3) | mask;
+  function formatBits(level, mask) {
+    const data = (LEVEL_BITS[level] << 3) | mask;
     let rem = data;
     for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >> 9) * 0x537);
     return ((data << 10) | rem) ^ 0x5412;
@@ -152,7 +180,7 @@
     }
 
     /* alignment patterns */
-    const centers = ALIGN[version];
+    const centers = alignPositions(version);
     for (let i = 0; i < centers.length; i++) {
       for (let j = 0; j < centers.length; j++) {
         const r0 = centers[i];
@@ -181,7 +209,7 @@
 
     /* version info (v >= 7) */
     if (version >= 7) {
-      const bits = VERSION_INFO[version];
+      const bits = versionInfoBits(version);
       for (let i = 0; i < 18; i++) {
         const bit = (bits >> i) & 1;
         const row = size - 11 + (i % 3);
@@ -214,8 +242,8 @@
     }
   }
 
-  function drawFormat(m, size, mask) {
-    const bits = formatBits(mask);
+  function drawFormat(m, size, level, mask) {
+    const bits = formatBits(level, mask);
     const bit = (i) => (bits >> i) & 1;
     for (let i = 0; i <= 5; i++) m[8 * size + i] = bit(i);
     m[8 * size + 7] = bit(6);
@@ -311,17 +339,19 @@
     return out;
   }
 
-  function encode(text) {
+  function encode(text, opts) {
+    const level = (opts && (opts.level || opts.ecl)) || 'M';
+    if (LEVEL_BITS[level] === undefined) throw new Error('Bad ECC level');
     const bytes = utf8Bytes(String(text));
     let version = 0;
-    for (let v = 1; v <= 10; v++) {
-      const [, g1, d1, g2, d2] = TABLE[v];
+    for (let v = 1; v <= 40; v++) {
+      const [, g1, d1, g2, d2] = tableFor(level, v);
       const cap = g1 * d1 + g2 * d2;
       if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= cap * 8) { version = v; break; }
     }
     if (!version) throw new Error('Too much data for a Kin QR code');
 
-    const codewords = interleave(dataCodewords(bytes, version), version);
+    const codewords = interleave(dataCodewords(bytes, level, version), level, version);
     const { m, reserved, size } = buildBase(version);
     placeData(m, reserved, size, codewords);
 
@@ -334,15 +364,21 @@
           if (!reserved[r * size + c] && maskFn(mask, r, c)) copy[r * size + c] ^= 1;
         }
       }
-      drawFormat(copy, size, mask);
+      drawFormat(copy, size, level, mask);
       const pen = penalty(copy, size);
       if (pen < bestPenalty) { bestPenalty = pen; best = copy; }
     }
-    return { size, modules: best };
+    return { size, modules: best, version, level };
   }
 
-  function toCanvas(text, scale) {
-    const { size, modules } = encode(text);
+  /* largest byte payload that fits in a version-40 symbol at this level */
+  function capacity(level) {
+    const [, g1, d1, g2, d2] = tableFor(level || 'M', 40);
+    return Math.floor((g1 * d1 + g2 * d2) * 8 - 4 - 16) / 8 | 0;
+  }
+
+  function toCanvas(text, scale, opts) {
+    const { size, modules } = encode(text, opts);
     const quiet = 4;
     const s = scale || 8;
     const px = (size + quiet * 2) * s;
@@ -363,5 +399,5 @@
   }
 
   global.Kin = global.Kin || {};
-  global.Kin.QR = { encode, toCanvas };
+  global.Kin.QR = { encode, toCanvas, capacity };
 })(window);

@@ -36,6 +36,14 @@
 
     const bdays = Kin.upcomingBirthdays(30);
 
+    const mostMet = Kin.mostMet(5);
+    const deceased = s.contacts.filter((c) => c.status === 'deceased').length;
+    const lost = s.contacts.filter((c) => c.status === 'lost').length;
+    const favCount = s.contacts.filter((c) => c.favorite).length;
+    const year = String(now.getFullYear());
+    const lifeThisYear = s.contacts.reduce((n, c) =>
+      n + (c.lifeEvents || []).filter((x) => String(x.date || '').startsWith(year)).length, 0);
+
     Kin.setHeader({
       title: 'Insights',
       subtitle: 'Your circle, in numbers',
@@ -79,6 +87,19 @@
         </div>
         <div class="kv"><span>Activity attendance</span><span>${rate}% <span class="muted">(${going}/${att})</span></span></div>
         <div class="bar"><span style="width:${rate}%"></span></div>
+        <div class="stat-grid" style="margin-top:12px">
+          ${tile('Life events this year', lifeThisYear)}
+          ${tile('Favourites', favCount)}
+          ${tile('In memory', deceased)}
+          ${tile('Lost touch', lost, (deceased || lost) ? 'warm' : '')}
+        </div>
+        ${mostMet.length ? `<div class="chip-line" style="margin-top:10px">
+          <span class="chip-label">Most met</span>
+          ${mostMet.map(({ contact, count }) => `
+            <a class="chip chip-sm" href="#/person/${encodeURIComponent(contact.id)}">
+              ${UI().esc(Kin.displayName(contact))} · ${count}×
+            </a>`).join('')}
+        </div>` : ''}
         ${bdays.length ? `<div class="chip-line">
           <span class="chip-label">Birthdays · 30 days</span>
           ${bdays.slice(0, 6).map(({ contact, birth }) => `

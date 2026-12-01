@@ -77,10 +77,12 @@
         <div class="stack">
           <button class="btn btn-ghost" type="button" data-export-json>${UI().icon('download', 18)} Export backup (.json)</button>
           <button class="btn btn-ghost" type="button" data-share-backup>${UI().icon('send', 18)} Share / Save backup</button>
+          <button class="btn btn-ghost" type="button" data-qr-backup>${UI().icon('qr', 18)} Quick transfer — all data in one QR</button>
           <button class="btn btn-ghost" type="button" data-import-json>${UI().icon('upload', 18)} Restore from backup</button>
           <button class="btn btn-ghost" type="button" data-export-ics>${UI().icon('calendar', 18)} Export birthdays (.ics)</button>
           <input type="file" id="import-input" accept="application/json,.json" hidden />
         </div>
+        <p class="muted small pad">The QR quick transfer packs everything except photos into one code — the other person scans it with their camera and merges it into their own Kin.</p>
       </section>
 
       <section class="card">
@@ -127,7 +129,7 @@
 
       <section class="card card-plain">
         <h3 class="card-title">About</h3>
-        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, gender and blood group, hobbies, direct app links, birthdays, moments and contact history, regular group activities with attendance. Share contacts as vCards or QR codes, export the family tree as an image or PDF, track money lent and borrowed and split shared expenses. No account, no servers, no tracking. Version 6.0.</p>
+        <p class="muted small">Kin — a private contact and family book for keeping up with the people who matter. People, jobs and school, extended family and friendships, gender and blood group, hobbies, direct app links, birthdays, moments and contact history, regular group activities with attendance. A connected family chart you can export as an image, PDF or QR code, major life events, who is alive, in memory or lost touch, favourites and who you meet most. Share contacts as vCards or QR codes, track money lent and borrowed and split shared expenses. No account, no servers, no tracking. Version 7.0.</p>
       </section>
 
       <div class="danger-zone">
@@ -228,6 +230,7 @@
     });
 
     root.querySelector('[data-export-ics]').addEventListener('click', () => Kin.exportCalendar());
+    root.querySelector('[data-qr-backup]').addEventListener('click', () => Kin.share.dataQR());
 
     root.querySelector('[data-drive-setup]').addEventListener('click', () => openDriveSetup());
     root.querySelector('[data-drive-save]').addEventListener('click', async (ev) => {

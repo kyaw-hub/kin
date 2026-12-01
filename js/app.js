@@ -24,6 +24,8 @@
     { re: /^\/activities\/?$/, view: 'activities', tab: 'activities' },
     { re: /^\/activity\/(.+?)\/?$/, view: 'activity', tab: 'activities' },
     { re: /^\/add\/?(\?.*)?$/, view: 'addContact', tab: 'people' },
+    { re: /^\/join\/?(\?.*)?$/, view: 'join', tab: 'tree' },
+    { re: /^\/restore\/?(\?.*)?$/, view: 'restore', tab: 'home' },
     { re: /^\/insights\/?$/, view: 'insights', tab: 'insights' }
   ];
 

@@ -5,7 +5,7 @@
   const IDB_NAME = 'kin-db';
   const IDB_STORE = 'kv';
   const LS_KEY = 'kin-state-v1';
-  const SCHEMA = 6;
+  const SCHEMA = 7;
 
   const ACTIVITY_CATEGORIES = [
     { value: 'sport', label: 'Sport', emoji: '⚽' },
@@ -39,6 +39,23 @@
     { value: 'other', label: 'Other' }
   ];
   const HANDLE_KEYS = ['viber', 'telegram', 'messenger', 'signal', 'instagram'];
+  const CONTACT_STATUSES = [
+    { value: 'alive', label: 'Alive' },
+    { value: 'deceased', label: 'Deceased' },
+    { value: 'lost', label: 'Lost touch' }
+  ];
+  const LIFE_EVENT_KINDS = [
+    { value: 'marriage', label: 'Marriage', icon: 'heart' },
+    { value: 'exam', label: 'Exam passed', icon: 'school' },
+    { value: 'graduation', label: 'Graduation', icon: 'school' },
+    { value: 'operation', label: 'Operation', icon: 'pulse' },
+    { value: 'project', label: 'Project', icon: 'briefcase' },
+    { value: 'award', label: 'Award', icon: 'star' },
+    { value: 'child', label: 'New child', icon: 'people' },
+    { value: 'job', label: 'New job', icon: 'briefcase' },
+    { value: 'move', label: 'Moved', icon: 'home' },
+    { value: 'other', label: 'Other', icon: 'sparkle' }
+  ];
   const BLANK_HANDLES = { viber: '', telegram: '', messenger: '', signal: '', instagram: '' };
   const BLANK_CONNECTION = { kind: '', place: '', via: '', note: '' };
   const CURRENCIES = ['€', '$', '£', '₹', 'MMK', '฿', '¥', '₩', '₫', '₱', 'RM', 'SGD', 'HK$', 'kr'];
@@ -242,6 +259,19 @@
       c.health.conditions = Array.isArray(c.health.conditions) ? c.health.conditions.filter(Boolean) : splitTags(c.health.conditions || '');
       c.health.allergies = Array.isArray(c.health.allergies) ? c.health.allergies.filter(Boolean) : splitTags(c.health.allergies || '');
       c.health.notes = String(c.health.notes || '');
+      c.favorite = !!c.favorite;
+      c.status = CONTACT_STATUSES.some((o) => o.value === c.status) ? c.status : 'alive';
+      c.statusDate = String(c.statusDate || '').slice(0, 10);
+      c.statusNote = String(c.statusNote || '').slice(0, 200);
+      c.lifeEvents = Array.isArray(c.lifeEvents) ? c.lifeEvents.filter((x) => x && typeof x === 'object').map((x) => ({
+        id: x.id || uid('le'),
+        kind: LIFE_EVENT_KINDS.some((o) => o.value === x.kind) ? x.kind : 'other',
+        title: String(x.title || '').slice(0, 120),
+        date: String(x.date || '').slice(0, 10),
+        note: String(x.note || '').slice(0, 200),
+        people: Array.isArray(x.people) ? x.people.filter(Boolean) : [],
+        createdAt: x.createdAt || Date.now()
+      })) : [];
       c.createdAt = c.createdAt || Date.now();
       c.updatedAt = c.updatedAt || c.createdAt;
       return c;
@@ -251,6 +281,7 @@
     const actIds = new Set(s.activities.map((a) => a.id));
     s.contacts.forEach((c) => {
       if (c.connection.via && (c.connection.via === c.id || !ids.has(c.connection.via))) c.connection.via = '';
+      c.lifeEvents.forEach((x) => { x.people = x.people.filter((p) => p !== c.id && ids.has(p)); });
     });
     s.relationships = s.relationships.filter((r) =>
       r && ids.has(r.a) && ids.has(r.b) && r.a !== r.b &&
@@ -510,10 +541,12 @@
       handles: Object.assign({}, BLANK_HANDLES),
       connection: Object.assign({}, BLANK_CONNECTION),
       health: { conditions: [], allergies: [], notes: '' },
+      favorite: false, status: 'alive', statusDate: '', statusNote: '', lifeEvents: [],
       lastContacted: '', createdAt: now, updatedAt: now
     }, data || {});
     if (!c.school) c.school = { name: '', grade: '', class: '', note: '' };
     if (!c.health) c.health = { conditions: [], allergies: [], notes: '' };
+    if (!Array.isArray(c.lifeEvents)) c.lifeEvents = [];
     if (!Array.isArray(c.career)) c.career = [];
     if (!Array.isArray(c.abilities)) c.abilities = [];
     if (!Array.isArray(c.hobbies)) c.hobbies = [];
@@ -544,6 +577,7 @@
     state.events = state.events.filter((e) => !(['call', 'message', 'social'].includes(e.type) && !e.people.length));
     state.contacts.forEach((x) => {
       if (x.connection && x.connection.via === id) x.connection.via = '';
+      (x.lifeEvents || []).forEach((le) => { le.people = (le.people || []).filter((p) => p !== id); });
     });
     state.activities.forEach((a) => {
       a.usualPeople = (a.usualPeople || []).filter((p) => p !== id);
@@ -557,6 +591,76 @@
     });
     if (state.settings.meId === id) state.settings.meId = null;
     commit();
+  }
+
+  /* ---------------------------------------------------------- life events */
+
+  function blankLifeEvent() {
+    return { id: uid('le'), kind: 'other', title: '', date: '', note: '', people: [], createdAt: Date.now() };
+  }
+
+  function addLifeEvent(contactId, data) {
+    const c = getContact(contactId);
+    if (!c) return null;
+    const le = Object.assign(blankLifeEvent(), data || {});
+    if (!LIFE_EVENT_KINDS.some((o) => o.value === le.kind)) le.kind = 'other';
+    le.title = String(le.title || '').slice(0, 120);
+    le.date = String(le.date || '').slice(0, 10);
+    le.note = String(le.note || '').slice(0, 200);
+    le.people = (Array.isArray(le.people) ? le.people : []).filter((p) => p && p !== contactId && getContact(p));
+    c.lifeEvents = (c.lifeEvents || []).concat([le]);
+    c.updatedAt = Date.now();
+    commit();
+    return le;
+  }
+
+  function updateLifeEvent(contactId, eventId, patch) {
+    const c = getContact(contactId);
+    if (!c) return null;
+    const le = (c.lifeEvents || []).find((x) => x.id === eventId);
+    if (!le) return null;
+    Object.assign(le, patch, { id: le.id });
+    if (!LIFE_EVENT_KINDS.some((o) => o.value === le.kind)) le.kind = 'other';
+    le.people = (Array.isArray(le.people) ? le.people : []).filter((p) => p && p !== contactId && getContact(p));
+    c.updatedAt = Date.now();
+    commit();
+    return le;
+  }
+
+  function deleteLifeEvent(contactId, eventId) {
+    const c = getContact(contactId);
+    if (!c) return;
+    c.lifeEvents = (c.lifeEvents || []).filter((x) => x.id !== eventId);
+    c.updatedAt = Date.now();
+    commit();
+  }
+
+  /* ------------------------------------------------------- social metrics */
+
+  /* People you have actually met (visits, trips, events, activities) most
+     often — calls and messages do not count as meeting. */
+  function mostMet(limit) {
+    const counts = new Map();
+    const today = startOfDay(new Date());
+    state.events.forEach((e) => {
+      if (['call', 'message', 'social'].includes(e.type)) return;
+      const d = parseYMD(e.endDate) || parseYMD(e.date);
+      if (!d || d > today) return;
+      (e.people || []).forEach((pid) => counts.set(pid, (counts.get(pid) || 0) + 1));
+    });
+    const list = Array.from(counts.entries())
+      .map(([pid, count]) => ({ contact: getContact(pid), count }))
+      .filter((x) => x.contact)
+      .sort((a, b) => b.count - a.count || displayName(a.contact).localeCompare(displayName(b.contact)));
+    return typeof limit === 'number' ? list.slice(0, limit) : list;
+  }
+
+  /* Contacts seen (or logged with) inside the last N days. */
+  function seenWithin(days) {
+    return state.contacts
+      .map((c) => ({ contact: c, days: daysSinceSeen(c.id) }))
+      .filter((x) => x.days != null && x.days <= days)
+      .sort((a, b) => a.days - b.days);
   }
 
   /* -------------------------------------------------------------- activities */
@@ -1124,6 +1228,18 @@
       (next.events || []).forEach((e) => {
         if (!eventIds.has(e.id)) state.events.push(e);
       });
+      const actIds = new Set(state.activities.map((a) => a.id));
+      (next.activities || []).forEach((a) => {
+        if (!actIds.has(a.id)) state.activities.push(a);
+      });
+      const debtIds = new Set(state.debts.map((d) => d.id));
+      (next.debts || []).forEach((d) => {
+        if (!debtIds.has(d.id)) state.debts.push(d);
+      });
+      const expIds = new Set(state.expenses.map((x) => x.id));
+      (next.expenses || []).forEach((x) => {
+        if (!expIds.has(x.id)) state.expenses.push(x);
+      });
       if (!state.settings.meId && next.settings.meId) state.settings.meId = next.settings.meId;
     } else {
       state = next;
@@ -1521,6 +1637,14 @@
     daysSinceSeen,
     catchUpList,
     markSeen,
+    mostMet,
+    seenWithin,
+
+    CONTACT_STATUSES,
+    LIFE_EVENT_KINDS,
+    addLifeEvent,
+    updateLifeEvent,
+    deleteLifeEvent,
 
     parseYMD,
     toYMD,

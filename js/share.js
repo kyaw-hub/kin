@@ -144,7 +144,8 @@
     return t + '…';
   }
 
-  /* Draw the current tree (same model as the Family tree view) to a canvas. */
+  /* Draw the current tree (same chart layout as the Family tree view) to a
+     canvas: partner lines, parent-child elbows, then the cards. */
   function drawTree() {
     const s = Kin.state();
     if (!s.contacts.length) return null;
@@ -153,29 +154,15 @@
       focusId = (s.settings.meId && Kin.getContact(s.settings.meId)) ? s.settings.meId : s.contacts[0].id;
     }
     const extended = Kin.treeState ? Kin.treeState.extended : true;
-    const model = Kin.treeModel(focusId, extended);
+    const chart = Kin.treeChart(focusId, extended);
+    if (!chart) return null;
     const col = themeColors();
 
     const PAD = 30;
-    const CARD_W = 236;
-    const CARD_H = 66;
-    const GAP = 14;
-    const LABEL_H = 30;
-    const ROW_GAP = 26;
-    const TITLE_H = 96;
+    const TITLE_H = 100;
     const FOOT_H = 40;
-    const CSS_W = 1200;
-    const perLine = Math.max(1, Math.floor((CSS_W - PAD * 2 + GAP) / (CARD_W + GAP)));
-
-    /* pre-compute wrapped lines per row */
-    const rows = model.rows.map((r) => {
-      const lines = [];
-      for (let i = 0; i < r.people.length; i += perLine) lines.push(r.people.slice(i, i + perLine));
-      return { label: r.label, lines };
-    });
-
-    let height = TITLE_H + FOOT_H + PAD;
-    rows.forEach((r) => { height += LABEL_H + r.lines.length * (CARD_H + GAP) + ROW_GAP; });
+    const CSS_W = chart.width + PAD * 2;
+    const height = TITLE_H + chart.height + FOOT_H;
 
     const scale = 2;
     const canvas = document.createElement('canvas');
@@ -192,7 +179,7 @@
     /* title */
     ctx.fillStyle = col.text;
     ctx.font = '700 30px -apple-system, system-ui, sans-serif';
-    ctx.fillText(fitText(ctx, Kin.displayName(model.focus), CSS_W - PAD * 2), PAD, PAD + 34);
+    ctx.fillText(fitText(ctx, Kin.displayName(chart.focus), CSS_W - PAD * 2), PAD, PAD + 34);
     ctx.fillStyle = col.muted;
     ctx.font = '400 15px -apple-system, system-ui, sans-serif';
     ctx.fillText(`Family tree · ${extended ? 'extended family' : 'immediate family'} · made with Kin`, PAD, PAD + 60);
@@ -203,56 +190,77 @@
     roundRect(ctx, PAD, PAD + 74, 220, 3, 2);
     ctx.fill();
 
-    /* rows */
-    let y = TITLE_H;
-    rows.forEach((r) => {
-      if (!r.lines.length || !r.lines[0].length) return;
-      ctx.fillStyle = col.accent;
-      ctx.font = '600 14px -apple-system, system-ui, sans-serif';
-      ctx.fillText(r.label.toUpperCase(), PAD, y + 16);
-      y += LABEL_H;
-      r.lines.forEach((line) => {
-        line.forEach((item, i) => {
-          const x = PAD + i * (CARD_W + GAP);
-          ctx.fillStyle = col.surface;
-          roundRect(ctx, x, y, CARD_W, CARD_H, 14);
-          ctx.fill();
-          ctx.strokeStyle = col.line;
-          ctx.lineWidth = 1;
-          ctx.stroke();
+    ctx.save();
+    ctx.translate(PAD, TITLE_H);
 
-          /* avatar */
-          const cx = x + 33;
-          const cy = y + CARD_H / 2;
-          ctx.beginPath();
-          ctx.arc(cx, cy, 21, 0, Math.PI * 2);
-          ctx.fillStyle = Kin.UI.colorFor(item.p.id);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.font = '700 15px -apple-system, system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(Kin.UI.initials(Kin.displayName(item.p)), cx, cy + 1);
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'alphabetic';
-
-          /* texts */
-          const tx = x + 64;
-          const maxW = CARD_W - 76;
-          ctx.fillStyle = col.text;
-          ctx.font = '600 16px -apple-system, system-ui, sans-serif';
-          ctx.fillText(fitText(ctx, Kin.displayName(item.p), maxW), tx, y + 27);
-          const bits = [item.relation];
-          if (item.p.gender) bits.push(Kin.genderLabel(item.p.gender));
-          if (item.p.bloodGroup) bits.push(item.p.bloodGroup);
-          ctx.fillStyle = col.muted;
-          ctx.font = '400 13px -apple-system, system-ui, sans-serif';
-          ctx.fillText(fitText(ctx, bits.join(' · '), maxW), tx, y + 47);
-        });
-        y += CARD_H + GAP;
-      });
-      y += ROW_GAP - GAP;
+    /* connectors */
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = col.muted;
+    ctx.lineCap = 'round';
+    chart.couples.forEach(({ a, b }) => {
+      const y = a.y + a.h / 2;
+      const x1 = b.x > a.x ? a.x + a.w : a.x;
+      const x2 = b.x > a.x ? b.x : b.x + b.w;
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.stroke();
     });
+    chart.links.forEach((l) => {
+      const cx = l.child.x + l.child.w / 2;
+      ctx.beginPath();
+      ctx.moveTo(l.ax, l.ay);
+      if (Math.abs(l.ax - cx) < 1) ctx.lineTo(cx, l.child.y);
+      else { ctx.lineTo(l.ax, l.midY); ctx.lineTo(cx, l.midY); ctx.lineTo(cx, l.child.y); }
+      ctx.stroke();
+    });
+    ctx.fillStyle = col.accent;
+    chart.links.forEach((l) => {
+      ctx.beginPath();
+      ctx.arc(l.ax, l.ay, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    /* cards */
+    chart.nodes.forEach((n) => {
+      const item = n.p;
+      ctx.fillStyle = col.surface;
+      roundRect(ctx, n.x, n.y, n.w, n.h, 14);
+      ctx.fill();
+      ctx.strokeStyle = n.self ? col.accent : col.line;
+      ctx.lineWidth = n.self ? 2 : 1;
+      ctx.stroke();
+
+      /* avatar */
+      const cx = n.x + 30;
+      const cy = n.y + n.h / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.fillStyle = Kin.UI.colorFor(item.id);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 13px -apple-system, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(Kin.UI.initials(Kin.displayName(item)), cx, cy + 1);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      /* texts */
+      const tx = n.x + 58;
+      const maxW = n.w - 70;
+      ctx.fillStyle = item.status === 'deceased' ? col.muted : col.text;
+      ctx.font = '600 15px -apple-system, system-ui, sans-serif';
+      const name = Kin.displayName(item) + (item.status === 'deceased' ? ' †' : '') + (item.favorite ? ' ★' : '');
+      ctx.fillText(fitText(ctx, name, maxW), tx, n.y + 26);
+      const bits = [n.relation];
+      if (item.status === 'lost') bits.push('lost touch');
+      ctx.fillStyle = col.muted;
+      ctx.font = '400 12.5px -apple-system, system-ui, sans-serif';
+      ctx.fillText(fitText(ctx, bits.join(' · '), maxW), tx, n.y + 45);
+    });
+
+    ctx.restore();
 
     /* footer */
     ctx.fillStyle = col.muted;
@@ -464,12 +472,232 @@
     if (anyway) anyway.addEventListener('click', add);
   };
 
+  /* ------------------------------------------- QR data sharing (v7) */
+
+  /* Compact JSON codec: deflate when the browser can, then base64url.
+     The first character flags the packing: 'z' = deflated, 'r' = raw. */
+  function b64urlEncode(bytes) {
+    let bin = '';
+    const CH = 0x8000;
+    for (let i = 0; i < bytes.length; i += CH) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function b64urlDecode(str) {
+    let s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function packJson(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    if (global.CompressionStream) {
+      try {
+        const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+        const buf = await new Response(stream).arrayBuffer();
+        return 'z' + b64urlEncode(new Uint8Array(buf));
+      } catch (e) { /* fall through to raw */ }
+    }
+    return 'r' + b64urlEncode(bytes);
+  }
+
+  async function unpackJson(str) {
+    const flag = String(str).charAt(0);
+    const bytes = b64urlDecode(String(str).slice(1));
+    if (flag === 'z') {
+      if (!global.DecompressionStream) throw new Error('This browser cannot unpack that code — open it in a newer browser');
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+      const buf = await new Response(stream).arrayBuffer();
+      return JSON.parse(new TextDecoder().decode(buf));
+    }
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+
+  function shareUrl(url, title, okMsg) {
+    return (async () => {
+      const canvas = Kin.QR.toCanvas(url, 8, { level: 'L' });
+      if (!canvas) { UI().toast('Could not create the QR code', { error: true }); return; }
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      if (!blob) { UI().toast('Could not create the QR code', { error: true }); return; }
+      const file = new File([blob], `kin-qr-${stamp()}.png`, { type: 'image/png' });
+      const out = await shareFile(file, title);
+      if (out === 'shared') UI().toast('QR code shared');
+      else if (out === 'downloaded') UI().toast(okMsg || 'QR code saved — let them scan it');
+    })();
+  }
+
+  function treeFocusId() {
+    const s = Kin.state();
+    let focusId = Kin.treeFocus;
+    if (!focusId || !Kin.getContact(focusId)) {
+      focusId = (s.settings.meId && Kin.getContact(s.settings.meId)) ? s.settings.meId : s.contacts[0].id;
+    }
+    return focusId;
+  }
+
+  /* QR that carries the current family chart: people + family links only,
+     so another person can add the same tree to their own Kin. */
+  async function treeQR() {
+    const s = Kin.state();
+    const chart = Kin.treeChart(treeFocusId(), Kin.treeState ? Kin.treeState.extended : true);
+    if (!chart || chart.nodes.length < 2) { UI().toast('Add family links first', { error: true }); return; }
+    const idx = new Map(chart.nodes.map((n, i) => [n.p.id, i]));
+    const people = chart.nodes.map((n) => {
+      const b = n.p.birthday;
+      const bd = b && b.y ? `${b.y}-${pad2(b.m)}-${pad2(b.d)}` : '';
+      return [n.p.id, String(n.p.first || '').slice(0, 60), String(n.p.last || '').slice(0, 60), n.p.gender || '', bd];
+    });
+    const rels = [];
+    s.relationships.forEach((r) => {
+      if (!idx.has(r.a) || !idx.has(r.b)) return;
+      const t = r.type === 'parent' ? 0 : r.type === 'partner' ? 1 : r.type === 'sibling' ? 2 : -1;
+      if (t >= 0) rels.push([t, idx.get(r.a), idx.get(r.b)]);
+    });
+    let packed;
+    try { packed = await packJson({ a: 'kin-tree', v: 1, p: people, r: rels }); }
+    catch (e) { UI().toast('Could not pack the tree', { error: true }); return; }
+    const url = `${addBase()}#/join?d=${packed}`;
+    try { await shareUrl(url, 'Kin family tree — scan to add', 'Tree QR saved — let them scan it'); }
+    catch (e) { UI().toast('Too much family for one QR code — export an image or PDF instead', { error: true }); }
+  }
+
+  /* QR that carries the whole Kin backup (photos excluded) in one code. */
+  async function dataQR() {
+    const payload = Kin.exportData();
+    (payload.data.contacts || []).forEach((c) => { delete c.photo; });
+    let packed;
+    try { packed = await packJson(payload); }
+    catch (e) { UI().toast('Could not pack the backup', { error: true }); return; }
+    const url = `${addBase()}#/restore?d=${packed}`;
+    try { await shareUrl(url, 'Kin backup — scan to restore', 'Backup QR saved — let them scan it'); }
+    catch (e) { UI().toast('Too much data for one QR code — use Share / Save backup instead', { error: true }); }
+  }
+
+  /* ------------------------------------ receiver: /join and /restore */
+
+  function parseDataHash(hash) {
+    const raw = String(hash || '').replace(/^#/, '');
+    const q = raw.indexOf('?');
+    if (q < 0) return null;
+    const d = new URLSearchParams(raw.slice(q + 1)).get('d');
+    return d ? d.slice(0, 12000) : null;
+  }
+
+  function dataEmpty(root, title, text) {
+    root.innerHTML = `<div class="empty">
+      ${UI().icon('qr', 34)}
+      <h3>${UI().esc(title)}</h3>
+      <p>${UI().esc(text)}</p>
+      <a class="btn btn-primary" href="#/people">${UI().icon('people', 18)} Open my people</a>
+    </div>`;
+  }
+
+  Kin.views.join = async function (root) {
+    Kin.setHeader({ title: 'Shared family tree', subtitle: 'From a Kin QR code', back: true });
+    const d = parseDataHash(global.location.hash);
+    if (!d) { dataEmpty(root, 'This code is incomplete', 'The QR code did not contain a family tree. Ask them to share it again.'); return; }
+    let payload;
+    try { payload = await unpackJson(d); }
+    catch (e) { dataEmpty(root, 'Could not read that code', e.message || 'The code is damaged.'); return; }
+    if (!payload || payload.a !== 'kin-tree' || !Array.isArray(payload.p)) {
+      dataEmpty(root, 'Not a Kin tree', 'This QR code does not carry a Kin family tree.');
+      return;
+    }
+    const people = payload.p.slice(0, 200).map((row) => {
+      if (!Array.isArray(row)) return null;
+      const bd = String(row[4] || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const gender = ['female', 'male', 'other', 'unspecified'].includes(row[3]) ? row[3] : '';
+      return {
+        id: String(row[0] || '').slice(0, 40),
+        first: String(row[1] || '').slice(0, 60),
+        last: String(row[2] || '').slice(0, 60),
+        gender,
+        birthday: bd ? { y: +bd[1], m: +bd[2], d: +bd[3] } : null
+      };
+    }).filter((c) => c && c.id && (c.first || c.last));
+    const ids = new Set(people.map((c) => c.id));
+    const rels = (Array.isArray(payload.r) ? payload.r : []).slice(0, 600).map((row) => {
+      if (!Array.isArray(row) || !ids.has(people[row[1]] && people[row[1]].id) || !ids.has(people[row[2]] && people[row[2]].id)) return null;
+      const type = ['parent', 'partner', 'sibling'][row[0]];
+      if (!type) return null;
+      return { id: Kin.uid('r'), type, a: people[row[1]].id, b: people[row[2]].id, note: '', createdAt: Date.now() };
+    }).filter(Boolean);
+
+    const existing = people.filter((c) => Kin.contacts().some((x) => x.id === c.id)).length;
+    root.innerHTML = `
+      <div class="hero">
+        <div class="hero-text">
+          <h2>${people.length} ${people.length === 1 ? 'person' : 'people'}</h2>
+          <p class="muted small">${rels.length} family ${rels.length === 1 ? 'link' : 'links'} · shared via a Kin QR code</p>
+        </div>
+      </div>
+      <section class="card">
+        <h3 class="card-title">Add this family tree?</h3>
+        <p class="muted small pad">The people and their family links will be merged into your Kin. Nothing is uploaded anywhere.${existing ? ` ${existing} ${existing === 1 ? 'is' : 'are'} already on this device and will be kept as they are.` : ''}</p>
+        <button class="btn btn-primary" type="button" data-add>${UI().icon('plus', 18)} Add to my people</button>
+      </section>
+      <div class="danger-zone">
+        <a class="btn btn-ghost btn-danger-text" href="#/people">${UI().icon('x', 18)} Not now</a>
+      </div>`;
+    root.querySelector('[data-add]').addEventListener('click', () => {
+      Kin.importData({ contacts: people, relationships: rels }, 'merge');
+      UI().toast(`${people.length} ${people.length === 1 ? 'person' : 'people'} added`);
+      global.location.hash = '#/tree';
+    });
+  };
+
+  Kin.views.restore = async function (root) {
+    Kin.setHeader({ title: 'Restore from QR', subtitle: 'A Kin backup in one code', back: true });
+    const d = parseDataHash(global.location.hash);
+    if (!d) { dataEmpty(root, 'This code is incomplete', 'The QR code did not contain a backup. Ask them to share it again.'); return; }
+    let payload;
+    try { payload = await unpackJson(d); }
+    catch (e) { dataEmpty(root, 'Could not read that code', e.message || 'The code is damaged.'); return; }
+    const incoming = payload && payload.data ? payload.data : payload;
+    if (!incoming || !Array.isArray(incoming.contacts)) {
+      dataEmpty(root, 'Not a Kin backup', 'This QR code does not carry a Kin backup.');
+      return;
+    }
+    const count = incoming.contacts.length;
+    const relCount = (incoming.relationships || []).length;
+    const evCount = (incoming.events || []).length;
+    root.innerHTML = `
+      <div class="hero">
+        <div class="hero-text">
+          <h2>${count} ${count === 1 ? 'person' : 'people'}</h2>
+          <p class="muted small">${relCount} links · ${evCount} moments · photos stay with the sender</p>
+        </div>
+      </div>
+      <section class="card">
+        <h3 class="card-title">Merge this backup?</h3>
+        <p class="muted small pad">People, links, moments and money entries will be merged into this device. What is already here is kept.</p>
+        <button class="btn btn-primary" type="button" data-add>${UI().icon('plus', 18)} Merge into my Kin</button>
+      </section>
+      <div class="danger-zone">
+        <a class="btn btn-ghost btn-danger-text" href="#/settings">${UI().icon('x', 18)} Not now</a>
+      </div>`;
+    root.querySelector('[data-add]').addEventListener('click', () => {
+      const res = Kin.importData(payload, 'merge');
+      UI().toast(`Merged ${res.count} people`);
+      global.location.hash = '#/home';
+    });
+  };
+
   Kin.share = {
     contact,
     contacts,
     contactQR,
     treeImage,
     treePDF,
+    treeQR,
+    dataQR,
+    packJson,
+    unpackJson,
     vcardText,
     buildPDF,
     addUrl,

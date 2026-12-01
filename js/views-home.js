@@ -57,6 +57,8 @@
     const catchUp = s.settings.showCatchUp ? Kin.catchUpList(3) : [];
     const catchUpTotal = s.settings.showCatchUp ? Kin.catchUpList().length : 0;
     const recent = Kin.events().filter((e) => Kin.parseYMD(e.date) <= new Date()).slice(0, 3);
+    const favs = s.contacts.filter((c) => c.favorite);
+    const mostMet = Kin.mostMet(3);
 
     const greeting = `${greetingWord()}${me ? ', ' + (me.first || Kin.displayName(me)) : ''}`;
 
@@ -120,6 +122,28 @@
         <section class="card">
           <div class="section-head"><h3>Time to catch up</h3><a class="link-btn" href="#/catchup">All ${catchUpTotal} ${UI().icon('chevron', 14)}</a></div>
           ${catchRows}
+        </section>` : ''}
+
+      ${favs.length ? `
+        <section class="card">
+          <div class="section-head"><h3>${UI().icon('star', 15)} Favourites</h3><a class="link-btn" href="#/people">All ${UI().icon('chevron', 14)}</a></div>
+          <div class="chips" style="padding:0 16px 14px">
+            ${favs.slice(0, 12).map((p) => `<a class="chip chip-person chip-fav" href="#/person/${encodeURIComponent(p.id)}">${UI().avatar(p, 22)}<span>${UI().esc(Kin.displayName(p))}</span></a>`).join('')}
+          </div>
+        </section>` : ''}
+
+      ${mostMet.length ? `
+        <section class="card">
+          <div class="section-head"><h3>${UI().icon('users', 15)} Most met</h3><a class="link-btn" href="#/insights">Insights ${UI().icon('chevron', 14)}</a></div>
+          ${mostMet.map(({ contact, count }) => `
+            <a class="row" href="#/person/${encodeURIComponent(contact.id)}">
+              ${UI().avatar(contact, 42)}
+              <span class="row-main">
+                <span class="row-title">${UI().esc(Kin.displayName(contact))}</span>
+                <span class="row-sub">${count} ${count === 1 ? 'time' : 'times'} together</span>
+              </span>
+              <span class="chip chip-accent">${count}×</span>
+            </a>`).join('')}
         </section>` : ''}
 
       ${recent.length ? `

@@ -3,7 +3,7 @@
   'use strict';
 
   const UI = () => Kin.UI;
-  const listState = { q: '', circle: 'all' };
+  const listState = { q: '', circle: 'all', seen: 'all' };
   const personState = { tab: 'about', showHealth: false, lastId: null };
 
   /* ------------------------------------------------------------ helpers */
@@ -40,6 +40,15 @@
     const m = String(v || '').match(/^(\d{4})-(\d{2})$/);
     if (!m) return String(v || '');
     return `${UI().MONTHS_SHORT[Number(m[2]) - 1] || m[2]} ${m[1]}`;
+  }
+
+  /* life-event dates may be a full day, a month or just a year */
+  function lifeDateText(v) {
+    const s = String(v || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return UI().ymdText(s);
+    const m = s.match(/^(\d{4})-(\d{2})$/);
+    if (m) return `${UI().MONTHS_SHORT[Number(m[2]) - 1] || m[2]} ${m[1]}`;
+    return s;
   }
 
   function careerYears(j) {
@@ -83,6 +92,13 @@
     });
 
     let list = s.contacts.filter((c) => Kin.matchContact(c, q) && Kin.inCircle(c, circle));
+    const seen = listState.seen || 'all';
+    if (seen === 'fav') list = list.filter((c) => c.favorite);
+    else if (seen === 'never') list = list.filter((c) => Kin.daysSinceSeen(c.id) == null);
+    else if (seen !== 'all') {
+      const within = Number(seen);
+      list = list.filter((c) => { const d = Kin.daysSinceSeen(c.id); return d != null && d <= within; });
+    }
     list.sort((a, b) => Kin.sortKey(a).localeCompare(Kin.sortKey(b), undefined, { sensitivity: 'base' }));
 
     Kin.setHeader({
@@ -106,14 +122,17 @@
           c.address && c.address.city
         ].filter(Boolean).join(' · ') || [job ? [job.title, job.employer].filter(Boolean).join(' · ') : '', school].filter(Boolean).join(' · ');
       }
+      const statusChip = c.status === 'deceased'
+        ? '<span class="chip chip-sm">† In memory</span>'
+        : c.status === 'lost' ? '<span class="chip chip-warm chip-sm">Lost touch</span>' : '';
       return `
         <a class="row" href="#/person/${encodeURIComponent(c.id)}">
           ${UI().avatar(c, 46)}
           <span class="row-main">
-            <span class="row-title">${UI().esc(Kin.displayName(c))}</span>
+            <span class="row-title">${c.favorite ? `<span class="row-star">${UI().icon('star', 14)}</span>` : ''}${UI().esc(Kin.displayName(c))}</span>
             ${sub ? `<span class="row-sub">${UI().esc(sub)}</span>` : ''}
           </span>
-          ${birthChip(c)}
+          ${statusChip || birthChip(c)}
         </a>`;
     };
 
@@ -147,6 +166,15 @@
       ['work', 'Work'],
       ['friend', 'Friends']
     ];
+    const seenFilters = [
+      ['all', 'Any time'],
+      ['fav', '★ Favourites'],
+      ['30', 'Seen · 1m'],
+      ['90', 'Seen · 3m'],
+      ['180', 'Seen · 6m'],
+      ['365', 'Seen · 1y'],
+      ['never', 'Never met']
+    ];
 
     root.innerHTML = `
       <div class="searchbar sticky">
@@ -157,11 +185,18 @@
       <div class="seg seg-scroll people-filter">
         ${filters.map(([key, label]) => `<button class="seg-btn ${circle === key ? 'active' : ''}" type="button" data-circle="${key}">${label}${counts[key] ? ` <span class="seg-count">${counts[key]}</span>` : ''}</button>`).join('')}
       </div>
+      <div class="seg seg-scroll people-filter">
+        ${seenFilters.map(([key, label]) => `<button class="seg-btn ${seen === key ? 'active' : ''}" type="button" data-seen="${key}">${label}</button>`).join('')}
+      </div>
       ${list.length ? `<div class="list">${rows.join('')}</div>` : emptyState(q, circle)}
     `;
 
     root.querySelectorAll('[data-circle]').forEach((b) => b.addEventListener('click', () => {
       listState.circle = b.getAttribute('data-circle');
+      Kin.rerender();
+    }));
+    root.querySelectorAll('[data-seen]').forEach((b) => b.addEventListener('click', () => {
+      listState.seen = b.getAttribute('data-seen');
       Kin.rerender();
     }));
 
@@ -302,6 +337,22 @@
         ${UI().avatar(p, 22)}<span>${UI().esc(Kin.displayName(p))}</span>
       </a>`).join('') : '<span class="chips-empty">No friendships linked</span>';
 
+    const life = (c.lifeEvents || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    const lifeRows = life.length ? life.map((le) => {
+      const kind = Kin.LIFE_EVENT_KINDS.find((k) => k.value === le.kind) || { label: 'Life event', icon: 'sparkle' };
+      const who = (le.people || []).map((pid) => { const p = Kin.getContact(pid); return p ? Kin.displayName(p) : ''; }).filter(Boolean);
+      const sub = [le.date ? lifeDateText(le.date) : '', who.length ? 'with ' + who.join(', ') : ''].filter(Boolean).join(' · ');
+      return `
+        <button class="row row-btn" type="button" data-edit-life="${UI().esc(le.id)}">
+          <span class="row-icon">${UI().icon(kind.icon, 19)}</span>
+          <span class="row-main">
+            <span class="row-title">${UI().esc(le.title || kind.label)}</span>
+            ${sub ? `<span class="row-sub">${UI().esc(sub)}</span>` : ''}
+          </span>
+          ${UI().icon('chevron', 16)}
+        </button>`;
+    }).join('') : `<p class="muted small pad">Marriage, exams passed, operations, projects you built together — the big days worth keeping.</p>`;
+
     const aboutPanel = `
       <section class="card">
         <h3 class="card-title">Reach them</h3>
@@ -326,6 +377,19 @@
         ${(c.hobbies && c.hobbies.length) ? `<div class="chip-line"><span class="chip-label">Hobbies</span>${c.hobbies.map((x) => `<span class="chip chip-hobby">${UI().esc(x)}</span>`).join('')}</div>` : ''}
       </section>` : ''}
 
+      <section class="card">
+        <h3 class="card-title">${UI().icon('pulse', 15)} Status</h3>
+        <div class="seg seg-inline status-seg">
+          ${Kin.CONTACT_STATUSES.map((o) => `<button class="seg-btn ${(c.status || 'alive') === o.value ? 'active' : ''}" type="button" data-status="${o.value}">${o.label}</button>`).join('')}
+        </div>
+        ${c.status && c.status !== 'alive' ? `
+          <label class="field" style="margin-top:10px"><span>${c.status === 'deceased' ? 'Date of passing' : 'Since / last heard'}</span>
+            <input type="text" data-status-date value="${UI().esc(c.statusDate || '')}" placeholder="YYYY-MM-DD, YYYY-MM or YYYY" /></label>
+          <label class="field"><span>Note</span>
+            <input type="text" data-status-note value="${UI().esc(c.statusNote || '')}" placeholder="e.g. moved abroad, in hospital, resting" /></label>` : ''}
+        <p class="privacy-note">${UI().icon('info', 13)} “Lost touch” is for people you have not been able to reach for a long time.</p>
+      </section>
+
       ${hasConnection ? `<section class="card">
         <h3 class="card-title">${UI().icon('briefcase', 15)} How you know them</h3>
         ${conn.kind ? `<div class="kv"><span>Connection</span><span>${UI().esc(Kin.connectionLabel(conn.kind))}</span></div>` : ''}
@@ -339,6 +403,11 @@
       <section class="card">
         <div class="section-head"><h3>Work</h3><button class="link-btn" type="button" data-add-job>Add a job</button></div>
         ${jobs.length ? jobs.map(jobRow).join('') : `<p class="muted small pad">No job history recorded yet.</p>`}
+      </section>
+
+      <section class="card">
+        <div class="section-head"><h3>${UI().icon('sparkle', 15)} Life events</h3><button class="link-btn" type="button" data-add-life>Add</button></div>
+        ${lifeRows}
       </section>
 
       ${(c.school && (c.school.name || c.school.grade || c.school.class)) ? `<section class="card">
@@ -410,6 +479,8 @@
           <div class="chips">
             ${c.birthday ? `<span class="chip chip-accent">${UI().icon('cake', 14)}<span>${UI().esc(UI().birthdayText(c.birthday))}${birth ? ` · ${birth.age != null ? `turns ${birth.age} ` : ''}${UI().daysText(birth.days)}` : ''}</span></span>` : ''}
             <span class="chip ${seenDays === null || seenDays > 120 ? 'chip-warm' : ''}">${UI().icon('clock', 14)}<span>${seenDays === null ? 'No contact yet' : 'In touch ' + UI().relDays(seenDays)}</span></span>
+            ${c.status === 'deceased' ? `<span class="chip">${UI().icon('star', 14)}<span>† In memory${c.statusDate ? ' · ' + UI().esc(lifeDateText(c.statusDate)) : ''}</span></span>`
+              : c.status === 'lost' ? `<span class="chip chip-warm">${UI().icon('clock', 14)}<span>Lost touch${c.statusDate ? ' · since ' + UI().esc(lifeDateText(c.statusDate)) : ''}</span></span>` : ''}
             ${(c.tags || []).map((t) => `<span class="chip">${UI().esc(t)}</span>`).join('')}
           </div>
         </div>
@@ -420,6 +491,7 @@
         ${primaryPhone ? `<a class="action-btn" href="sms:${UI().esc(primaryPhone.number.replace(/[^\d+]/g, ''))}">${UI().icon('chat', 20)}<span>Message</span></a>` : ''}
         ${apps.length ? `<button class="action-btn" type="button" data-apps>${UI().icon('send', 20)}<span>Apps</span></button>` : ''}
         <button class="action-btn" type="button" data-log="call">${UI().icon('clock', 20)}<span>Log</span></button>
+        <button class="action-btn ${c.favorite ? 'action-btn-accent' : ''}" type="button" data-fav>${UI().icon('star', 20)}<span>${c.favorite ? 'Favourited' : 'Favourite'}</span></button>
         <button class="action-btn action-btn-accent" type="button" data-visit>${UI().icon('home', 20)}<span>Visit</span></button>
         ${addr ? `<a class="action-btn" href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">${UI().icon('pin', 20)}<span>Map</span></a>` : ''}
       </div>
@@ -472,6 +544,25 @@
     });
     const editBtn = root.querySelector('[data-edit]');
     if (editBtn) editBtn.addEventListener('click', () => openContactForm(c));
+    root.querySelectorAll('[data-fav]').forEach((b) => b.addEventListener('click', () => {
+      const next = !c.favorite;
+      Kin.updateContact(c.id, { favorite: next });
+      UI().toast(next ? 'Added to favourites' : 'Removed from favourites');
+    }));
+    root.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => {
+      const v = b.getAttribute('data-status');
+      Kin.updateContact(c.id, v === 'alive' ? { status: v, statusDate: '', statusNote: '' } : { status: v });
+    }));
+    const statusDate = root.querySelector('[data-status-date]');
+    if (statusDate) statusDate.addEventListener('change', () => Kin.updateContact(c.id, { statusDate: statusDate.value.trim() }));
+    const statusNote = root.querySelector('[data-status-note]');
+    if (statusNote) statusNote.addEventListener('change', () => Kin.updateContact(c.id, { statusNote: statusNote.value.trim() }));
+    const addLife = root.querySelector('[data-add-life]');
+    if (addLife) addLife.addEventListener('click', () => openLifeForm(c, null));
+    root.querySelectorAll('[data-edit-life]').forEach((b) => b.addEventListener('click', () => {
+      const le = (c.lifeEvents || []).find((x) => x.id === b.getAttribute('data-edit-life'));
+      if (le) openLifeForm(c, le);
+    }));
     Kin.ledger.bindLedger(root, c);
     const treeBtn = root.querySelector('[data-see-tree]');
     if (treeBtn) treeBtn.addEventListener('click', () => {
@@ -607,6 +698,102 @@
           UI().toast('Job removed');
         });
       }
+    });
+  }
+
+  /* --------------------------------------------------------- life events */
+
+  function openLifeForm(contact, le) {
+    const isNew = !le;
+    const x = le || { kind: 'other', title: '', date: '', note: '', people: [] };
+    const chosen = new Set((x.people || []).filter((p) => p !== contact.id));
+    let settled = false;
+
+    UI().sheet({
+      title: isNew ? 'Add a life event' : 'Edit life event',
+      subtitle: Kin.displayName(contact),
+      body: `
+        <form class="form" id="life-form" autocomplete="off" novalidate>
+          <label class="field"><span>Kind</span>
+            <select name="kind">
+              ${Kin.LIFE_EVENT_KINDS.map((k) => `<option value="${k.value}" ${x.kind === k.value ? 'selected' : ''}>${k.label}</option>`).join('')}
+            </select></label>
+          <label class="field"><span>What happened</span>
+            <input name="title" type="text" value="${UI().esc(x.title || '')}" placeholder="e.g. Passed the bar exam, Knee operation, Our first house" /></label>
+          <label class="field"><span>Date</span>
+            <input name="date" type="text" value="${UI().esc(x.date || '')}" placeholder="YYYY-MM-DD, YYYY-MM or YYYY" />
+            <small class="hint">A full date, a month or just the year — whatever you remember.</small></label>
+          <div class="field-group">
+            <span class="field-label">Shared with</span>
+            <div id="life-people-chips" class="chips"></div>
+            <button class="link-btn" type="button" data-pick-people>${UI().icon('plus', 14)} Add people</button>
+            <small class="hint">Who made this day together — projects, weddings, trips.</small>
+          </div>
+          <label class="field"><span>Note</span>
+            <textarea name="note" rows="2" placeholder="Anything worth remembering about it">${UI().esc(x.note || '')}</textarea></label>
+        </form>`,
+      footer: `${!isNew ? `<button class="btn btn-ghost btn-danger-text" type="button" data-remove>Delete</button>` : ''}
+               <button class="btn btn-primary" type="button" data-save>${UI().icon('check', 18)} Save</button>`,
+      onMount(el, close) {
+        const form = el.querySelector('#life-form');
+        const chips = el.querySelector('#life-people-chips');
+        const renderChips = () => {
+          chips.innerHTML = chosen.size
+            ? Array.from(chosen).map((pid) => {
+              const p = Kin.getContact(pid);
+              if (!p) return '';
+              return `<span class="chip chip-person">${UI().avatar(p, 22)}<span>${UI().esc(Kin.displayName(p))}</span>
+                <button class="icon-btn sm" type="button" data-rem-person="${UI().esc(pid)}" aria-label="Remove ${UI().esc(Kin.displayName(p))}">${UI().icon('x', 14)}</button></span>`;
+            }).join('')
+            : '<span class="chips-empty">Just them — or add who shared it</span>';
+        };
+        renderChips();
+        chips.addEventListener('click', (ev) => {
+          const rm = ev.target.closest('[data-rem-person]');
+          if (rm) { chosen.delete(rm.getAttribute('data-rem-person')); renderChips(); }
+        });
+        el.querySelector('[data-pick-people]').addEventListener('click', async () => {
+          const picked = await UI().multiPicker({
+            title: 'Shared with',
+            subtitle: `Who was part of this day with ${contact.first || 'them'}?`,
+            selected: Array.from(chosen)
+          });
+          if (!picked) return;
+          chosen.clear();
+          picked.forEach((id) => { if (id !== '__new__' && id !== contact.id && Kin.getContact(id)) chosen.add(id); });
+          renderChips();
+        });
+        el.querySelector('[data-save]').addEventListener('click', () => {
+          const get = (n) => (form.querySelector(`[name="${n}"]`) || {}).value || '';
+          const title = get('title').trim();
+          const date = get('date').trim();
+          if (!title) { UI().toast('Say what happened', { error: true }); form.querySelector('[name="title"]').focus(); return; }
+          if (date && !/^(\d{4}|\d{4}-\d{2}|\d{4}-\d{2}-\d{2})$/.test(date)) {
+            UI().toast('Use YYYY-MM-DD, YYYY-MM or YYYY for the date', { error: true });
+            form.querySelector('[name="date"]').focus();
+            return;
+          }
+          const entry = {
+            id: x.id || Kin.uid('le'),
+            kind: get('kind'), title, date,
+            note: get('note').trim(),
+            people: Array.from(chosen)
+          };
+          if (isNew) Kin.addLifeEvent(contact.id, entry);
+          else Kin.updateLifeEvent(contact.id, entry.id, entry);
+          settled = true;
+          close();
+          UI().toast(isNew ? 'Life event added' : 'Life event updated');
+        });
+        const rm = el.querySelector('[data-remove]');
+        if (rm) rm.addEventListener('click', () => {
+          Kin.deleteLifeEvent(contact.id, x.id);
+          settled = true;
+          close();
+          UI().toast('Life event removed');
+        });
+      },
+      onClose() { if (!settled) { /* nothing async to settle */ } }
     });
   }
 

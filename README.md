@@ -7,8 +7,9 @@ history of calls and messages, the regular group activities you organise,
 money lent and borrowed, shared expenses on trips and gatherings, and an
 Insights tab that makes sense of it all. Call or message people directly in
 Viber, Telegram, Messenger, WhatsApp, Signal or Instagram. Share contacts as
-vCards or QR codes and export the family tree as an image or PDF. Dressed in
-a premium golden theme by default.
+vCards or QR codes, export the family chart as an image, PDF or a QR code
+others can scan to add the same tree, and move everything to another device
+with a single QR code. Dressed in a premium golden theme by default.
 
 Everything is stored **on the device**. No account, no server, no tracking.
 
@@ -53,15 +54,18 @@ people you know in that city and links straight to the planner.
 
 **Family tree**
 - Link people as parent, partner, sibling, child or **friend**
+- A connected **family chart**: partners joined by a line, children dropping
+  from their parents — blended families included (multiple partners, children
+  linked across two households)
 - **Immediate** view: parents, siblings, partner, children
 - **Extended** view adds grandparents, aunts & uncles, cousins, nieces &
   nephews and grandchildren — derived automatically from the links
 - Siblings inferred from shared parents; loops are blocked
 - Friendships are symmetric and shown on the person page and the tree
-- **Export the tree as a PNG image or a PDF** (header buttons) — drawn
+- **Export the chart as a PNG image or a PDF** (header buttons) — drawn
   on-device in the current theme, ready to share or print
-- **Share diagram** button under the focus card shares the tree diagram
-  image straight to the phone's share sheet
+- **QR — add this tree**: one code carries the people and family links;
+  the other person scans it and merges the same tree into their own Kin
 
 **Contact history**
 - Log calls, messages and social-app catch-ups (WhatsApp, Facebook, Instagram,
@@ -124,7 +128,7 @@ people you know in that city and links straight to the planner.
 - **Optional Google Drive backup** — save a copy to your own Drive and restore
   from it later. Uses a free Google OAuth client ID you create once (Settings
   has the steps); Kin only sees the “Kin backups” folder it creates
-- Contact sharing as `.vcf` vCards, per-contact QR codes, tree export as PNG / PDF
+- Contact sharing as `.vcf` vCards, per-contact QR codes, family chart as PNG / PDF / QR, whole-backup QR quick transfer
 - “Explore a sample family” to try everything before entering your own data
 
 **Appearance**
@@ -205,7 +209,7 @@ kin/
 
 ```js
 {
-  schema: 6,
+  schema: 7,
   contacts: [{
     id, first, last, nickname,
     phones: [{ label, number }], emails: [],
@@ -221,6 +225,16 @@ kin/
     school: { name, grade, class, note },
     abilities: [string],
     health: { conditions: [], allergies: [], notes },
+    favorite: boolean,
+    status: 'alive' | 'deceased' | 'lost',
+    statusDate: 'YYYY-MM-DD' | 'YYYY-MM' | 'YYYY' | '',
+    statusNote: string,
+    lifeEvents: [{
+      id, kind: 'marriage' | 'exam' | 'graduation' | 'operation' | 'project'
+              | 'award' | 'child' | 'job' | 'move' | 'other',
+      title, date: 'YYYY-MM-DD' | 'YYYY-MM' | 'YYYY' | '',
+      note, people: [contactId]           // who shared the day
+    }],
     lastContacted: 'YYYY-MM-DD' | ''
   }],
   relationships: [{ id, type: 'parent' | 'partner' | 'sibling' | 'friend', a, b }],
@@ -259,12 +273,21 @@ symmetric. Older backups migrate cleanly: schema 1 gains `events`; schema 2 adds
 `direction`, `via` and `meetups` plus career, school, abilities and health;
 schema 3 adds gender, blood group, hobbies, app handles and connection details;
 schema 5 adds activities, session attendance and the Drive client ID;
-schema 6 adds debts, shared expenses and the currency setting.
+schema 6 adds debts, shared expenses and the currency setting;
+schema 7 adds favourites, status (alive / deceased / lost touch) and life
+events.
 
 ---
 
 ## Version history
 
+- **7.0** — A connected **family chart** (partner lines, parent-child
+  connectors, blended families) exportable as image, PDF or a **QR code the
+  other person can scan to add the same tree**; **major life events** per
+  person (marriage, exams, operations, projects shared with others…);
+  **status** — alive, in memory or lost touch; **favourites**, **most met**
+  and “seen within 1/3/6/12 months” filters; **quick transfer** — the whole
+  backup in a single QR code — schema 7.
 - **6.0** — **Money**: lent / borrowed ledger per person, shared expenses on
   moments with equal splitting and who-owes-whom balances, selectable
   currency; new **Insights** tab with financial status and social analysis

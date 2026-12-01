@@ -1522,3 +1522,60 @@ input, select, textarea { font: inherit; color: inherit; }
 /* seven tabs: keep labels tidy */
 .tab { font-size: 10px; }
 .tab .i { width: 21px; height: 21px; }
+
+/* ------------------------------------------------ v7: connected chart */
+
+.tree-chart-wrap {
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 0 -14px;
+  padding: 4px 14px 10px;
+  -webkit-overflow-scrolling: touch;
+}
+.tree-chart { position: relative; }
+.tree-links {
+  position: absolute;
+  left: 0; top: 0;
+  pointer-events: none;
+}
+.tree-links .link-couple {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  opacity: 0.6;
+}
+.tree-links .link-child {
+  stroke: var(--muted);
+  stroke-width: 1.4;
+  opacity: 0.75;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tree-links .link-dot { fill: var(--accent); }
+.tree-chart .tree-node {
+  position: absolute;
+  margin: 0;
+  cursor: pointer;
+}
+.tree-chart .tree-node.self {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow);
+}
+.tree-node.is-deceased .avatar { filter: grayscale(1); opacity: 0.75; }
+.tree-node.is-deceased .tree-card-name { color: var(--muted); }
+.node-star {
+  display: inline-flex;
+  color: var(--accent);
+  vertical-align: -1px;
+}
+
+/* ------------------------------------------------ v7: people extras */
+
+.row-star {
+  display: inline-flex;
+  color: var(--accent);
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+.chip-fav { border-color: var(--accent); }
+.status-seg { margin-bottom: 2px; }
