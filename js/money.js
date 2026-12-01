@@ -365,6 +365,7 @@
               <span class="row-sub">${UI().esc(d.date)}${d.dueDate ? ` · due ${UI().esc(d.dueDate)}` : ''}${d.note ? ` · ${UI().esc(d.note)}` : ''}</span>
             </span>
             <button class="icon-btn sm accent" type="button" data-settle-debt="${UI().esc(d.id)}" aria-label="Mark as settled">${UI().icon('check', 17)}</button>
+            <button class="icon-btn sm" type="button" data-repay-debt="${UI().esc(d.id)}" aria-label="Repay part of debt">${UI().icon('repeat', 16)} Repay</button>
             <button class="icon-btn sm" type="button" data-del-debt="${UI().esc(d.id)}" aria-label="Delete entry">${UI().icon('trash', 16)}</button>
           </div>`).join('')}</div>`
           : `<p class="muted small pad">No money lent or borrowed with ${UI().esc(c.first || 'them')} yet.</p>`}
@@ -390,6 +391,11 @@
     root.querySelectorAll('[data-settle-debt]').forEach((b) => b.addEventListener('click', () => {
       const d = Kin.getDebt(b.getAttribute('data-settle-debt'));
       if (d) { Kin.settleDebt(d.id, true); UI().toast('Marked as settled'); }
+    }));
+    root.querySelectorAll('[data-repay-debt]').forEach((b) => b.addEventListener('click', async () => {
+      const d = Kin.getDebt(b.getAttribute('data-repay-debt'));
+      if (!d) return;
+      await repaySheet(d);
     }));
     root.querySelectorAll('[data-del-debt]').forEach((b) => b.addEventListener('click', async () => {
       const d = Kin.getDebt(b.getAttribute('data-del-debt'));
