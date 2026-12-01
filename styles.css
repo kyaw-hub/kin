@@ -1678,3 +1678,142 @@ input, select, textarea { font: inherit; color: inherit; }
 /* Pulse animation for new/notified items */
 @keyframes pulse-soft { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
 .pulse-soft { animation: pulse-soft 2s ease-in-out infinite; }
+
+/* ------------------------------------------------ v9: premium colorful UI */
+
+/* Premium cards with gradient headers */
+.premium-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.premium-card:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(40, 30, 15, 0.08), 0 20px 50px rgba(40, 30, 15, 0.06); }
+
+.gradient-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 10px;
+  background: linear-gradient(135deg, var(--surface-2) 0%, var(--surface) 100%);
+  border-bottom: 1px solid var(--line);
+}
+.card-header-icon {
+  width: 34px; height: 34px;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--accent-soft), var(--blue-soft));
+  color: var(--accent);
+  box-shadow: 0 2px 6px rgba(47, 111, 94, 0.15);
+}
+.card-header-title { font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: 0.02em; }
+.card-header-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+/* Premium rows */
+.premium-row { transition: background 0.1s ease; }
+.premium-row:hover { background: var(--surface-2); }
+.row-icon-wrap {
+  width: 40px; height: 40px;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.thank-kind-money_help { background: #e3f2fd; color: #1976d2; border-color: #bbdefb; }
+.thank-kind-care { background: #fce4ec; color: #d81b60; border-color: #f8bbd0; }
+.thank-kind-favor { background: #f3e5f5; color: #7b1fa2; border-color: #e1bee7; }
+.thank-kind-gift { background: #fff3e0; color: #f57c00; border-color: #ffe0b2; }
+.thank-kind-donation { background: #e8f5e9; color: #2e7d32; border-color: #c8e6c9; }
+.thank-kind-other { background: #f5f5f5; color: var(--muted); border-color: var(--line); }
+.row-avatar-wrap { display: flex; gap: -6px; align-items: center; }
+.row-avatar-wrap .avatar { border: 2px solid var(--surface); margin-left: -6px; }
+
+/* Chart styling */
+.chart-wrap { padding: 8px 16px 10px; }
+.chart-title {
+  font-size: 12.5px; font-weight: 700; color: var(--text-2);
+  display: flex; align-items: center; gap: 7px; margin-bottom: 10px;
+  letter-spacing: 0.03em;
+}
+.chart-inner { display: flex; flex-direction: column; gap: 8px; }
+.chart-row { display: flex; align-items: center; gap: 10px; }
+.chart-row .k {
+  width: 88px; font-size: 12px; font-weight: 600; color: var(--text-2);
+  text-align: right; flex-shrink: 0;
+}
+.chart-track {
+  flex: 1; height: 10px; border-radius: 999px;
+  background: var(--surface-2); overflow: hidden; position: relative;
+  border: 1px solid var(--line);
+}
+.chart-fill { position: absolute; inset: 0 auto 0 0; height: 100%; border-radius: 999px; transition: width 0.6s ease; }
+.chart-fill.money-pos { background: linear-gradient(90deg, var(--accent), #4a9b85); }
+.chart-fill.money-neg { background: linear-gradient(90deg, var(--danger), #e0837a); }
+.chart-fill.warm { background: linear-gradient(90deg, var(--warm), #d99a5b); }
+.chart-row .v {
+  width: 64px; font-size: 12px; font-weight: 650; color: var(--text);
+  text-align: right; flex-shrink: 0;
+}
+
+/* Colorful stat tiles */
+.stat { position: relative; overflow: hidden; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); text-align: center; padding: 12px 8px; }
+.stat::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0.15) 100%);
+  pointer-events: none;
+}
+.stat-value { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); display: block; }
+.stat-label { font-size: 10.5px; color: var(--muted); font-weight: 560; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 2px; display: block; }
+.stat.money-pos .stat-value { color: var(--accent); }
+.stat.money-neg .stat-value { color: var(--danger); }
+.stat.warm .stat-value { color: var(--warm); }
+
+/* Donation-specific stat colors */
+.stat.donation-given .stat-value { color: var(--danger); }
+.stat.donation-received .stat-value { color: var(--accent); }
+.stat.donation-count .stat-value { color: var(--blue); }
+.stat.donation-net .stat-value { color: var(--warm); }
+
+/* Kind chips */
+.chip-kind { font-size: 11px; font-weight: 600; }
+.chip-count { background: rgba(0,0,0,0.1); padding: 1px 6px; border-radius: 6px; margin-left: 6px; }
+
+/* Category chips */
+.chip-family { background: #e3f2fd; color: #1565c0; }
+.chip-work { background: #fff3e0; color: #e65100; }
+.chip-friend { background: #f3e5f5; color: #6a1b9a; }
+.chip-met { background: #e8f5e9; color: #2e7d32; }
+.chip-birthday { background: #fce4ec; color: #c2185b; }
+
+/* Donation row icons */
+.row-icon-wrap.donation-random { background: #fff3e0; color: #f57c00; border-color: #ffe0b2; }
+.row-icon-wrap.donation-specific { background: #e8f5e9; color: #2e7d32; border-color: #c8e6c9; }
+
+/* Empty state */
+.empty-msg {
+  display: flex; flex-direction: column; align-items: center;
+  text-align: center; padding: 34px 16px; color: var(--muted);
+  gap: 10px;
+}
+.empty-msg h3 { font-size: 17px; color: var(--text); margin: 0; }
+.empty-msg p { font-size: 14px; max-width: 30ch; margin: 4px 0 0; line-height: 1.5; }
+
+/* Link inline */
+.link-inline { color: var(--accent); font-weight: 600; text-decoration: none; }
+.link-inline:hover { text-decoration: underline; }
+
+/* Block button */
+.btn.block { width: 100%; justify-content: center; }
+
+/* Section head for premium cards */
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px 6px; }
+.section-head h3 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+
+/* Ensure tabbar active styling is visible */
+.tab.active { color: var(--accent); background: var(--accent-soft); }
+.tab.active .i { stroke-width: 2; }
